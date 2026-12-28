@@ -27,7 +27,7 @@ test("collaborate: builds on its own and leaves your arm alone", () => {
   assert.ok(world.objects.filter((o) => Math.hypot(o.pos.x, o.pos.z) < 0.003).length >= 2); assert.ok(moved(app.arm.q, mine) < 1e-6);
 });
 test("E-stop stops and opens the co-pilot arms, and blocks commands until a mode is picked", () => {
-  const { copilot, app, run } = make(); app.command({ cmd: "stack", count: 3 }); run(6); app.modes.stop(); const q = app.modes.arms().map((a) => a.q.slice()); run(2); // the servos stop dead, the springs settle
+  const { copilot, app, run } = make(); app.command({ cmd: "stack", count: 3 }); run(6); app.modes.stop(); const q = app.modes.arms().map((a) => a.q.slice()); run(2); // the motors stop dead, the arm settles
   app.modes.arms().forEach((a, i) => assert.ok(moved(a.q, q[i]) < 8 && still(a))); assert.equal(copilot.job, null); assert.equal(app.command({ cmd: "stack" }).reason, "estop"); app.modes.set("command"); assert.equal(app.command({ cmd: "stack" }).status, "queued");
 });
 test("arms taken off the co-pilot are not used", () => {

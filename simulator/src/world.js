@@ -3,12 +3,12 @@
 // have to close onto it. It is not a full friction or rigid-body model.
 import { ARM, ARM_BASES, BENCH, BLOCK, CLAW, DEG } from "./config.js";
 import { forward, limit, solve } from "./kinematics.js";
-import { TUNE, closeRate, hang, initTension, openRate } from "./tension.js";
+import { TUNE, closeRate, hang, initTension, motorTurn, openRate } from "./tension.js";
 import { clearRadius, contactGrip, fitsClaw, gripRadius } from "./claw.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
-export const RATE = { bend: 110, accel: 700, wrist: 260 }; // deg/s, deg/s2, deg/s
+export const RATE = { bend: 160, wrist: 260 }; // deg/s
 
 const START = [
   ["cube-red", "cube", 0.116, 0], ["cube-blue", "cube", -0.116, 0],
@@ -113,10 +113,10 @@ export class World {
   halt(arm) { arm.goal = arm.drive.slice(); arm.speed = 0; arm.wristGoal = arm.wrist; }
 
   stepArm(arm, dt) {
-    // The servos move the commanded pose, with a limited speed and acceleration.
-    const d = arm.goal.map((g, i) => g - arm.drive[i]), far = Math.max(Math.hypot(d[0], d[1]), Math.hypot(d[2], d[3]));
-    arm.speed = Math.min(RATE.bend, arm.speed + RATE.accel * dt, Math.sqrt(2 * RATE.accel * far) + 0.5);
-    const k = Math.min(1, (arm.speed * dt) / (far || 1));
+    // The motors wind the tendons. The one with the furthest to turn sets the pace, with a limited speed and acceleration.
+    const d = arm.goal.map((g, i) => g - arm.drive[i]), bend = Math.max(Math.hypot(d[0], d[1]), Math.hypot(d[2], d[3])), far = motorTurn(d), top = this.tune.motor, accel = top * 6;
+    arm.speed = Math.min(top, arm.speed + accel * dt, Math.sqrt(2 * accel * far) + 0.3);
+    const k = Math.min(1, (arm.speed * dt) / (far || 1), (RATE.bend * dt) / (bend || 1));
     if (k * Math.hypot(...d) > 1e-6) {
       const next = limit(arm.drive.map((v, i) => v + d[i] * k)), pose = this.fk(arm, next);
       const now = this.clearance(arm, arm.drivePose), then = this.clearance(arm, pose);
@@ -126,7 +126,7 @@ export class World {
       arm.blocked = hitsArm ? `arm ${then.who + 1}` : hitsTable ? "table" : null;
       if (!arm.blocked) { arm.drive = next; arm.drivePose = pose; } else arm.speed = 0;
     } else { arm.blocked = null; arm.speed = 0; }
-    // The arm follows on its tendons and springs.
+    // The arm follows on its tendons.
     const q = hang(arm, arm.holding && this.object(arm.holding), this.tune, dt);
     if (Math.hypot(...q.map((v, i) => v - arm.q[i])) > 1e-7) {
       const pose = this.fk(arm, q), low = pose.tip[1] < 0.0005 && pose.tip[1] < arm.pose.tip[1];

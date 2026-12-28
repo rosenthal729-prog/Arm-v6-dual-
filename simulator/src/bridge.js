@@ -20,7 +20,7 @@ export class Bridge {
     if (this.beat > 1) { this.beat = 0; this.send({ cmd: "ping" }); }
   }
 }
-/** Sends where the servos aim, not where the springs let the simulated arm hang. */
+/** Sends where the servos aim, not where the simulated arm hangs. */
 export function messages(arm) {
   const [lo, up] = sections(arm.drive), mode = arm.grip > 0.02 || arm.gripGoal > 0.02 ? "clasp" : "rotate", s = (v) => ({ bend: r1(v.bend), dir: r1(v.dir) });
   return [{ cmd: "set_pose", lower: s(lo), upper: s(up) }, { cmd: "set_mode", mode }, mode === "rotate" ? { cmd: "rotate", deg: r1(arm.wrist), relative: false } : { cmd: "clasp", pct: Math.round(arm.grip * 100) }];

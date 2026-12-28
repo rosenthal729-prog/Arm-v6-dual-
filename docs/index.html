@@ -5,7 +5,7 @@
 <title>Arm v3 simulator</title>
 <meta name="claude:search" content="A 3D simulator of four tendon-driven robot arms with three-finger claws on a round bench. Drag a claw to move it, open and close the grip, and let a co-pilot stack small coloured blocks. Works on desktop and phone, and in a VR headset where WebXR is available.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 14h8M8 14V9l3-4M11 5l-1-3M11 5l3-1' stroke='%2335b8c9' stroke-width='2' fill='none' stroke-linecap='round'/></svg>">
-  <script type="module" crossorigin src="./assets/index-DEBLiAOu.js"></script>
+  <script type="module" crossorigin src="./assets/index-BIqYRQZM.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-DYVR3CdS.css">
 </head>
 <body>
@@ -30,8 +30,8 @@
     <div class="row three"><button data-preset="home">Home</button><button data-preset="reach">Reach</button><button data-preset="cbend">C-bend</button><button data-preset="scurve">S-curve</button><button data-preset="grip">Grip</button></div>
     <div class="checks"><label class="check"><input id="demo" type="checkbox">Demo</label><label class="check"><input id="xray" type="checkbox">Collar x-ray</label><label class="check"><input id="tube" type="checkbox" checked>Arm tube</label></div>
     <div id="section-sliders"></div></details>
-  <details id="springs" open><summary>Tendons and springs</summary><div class="checks"><label class="check"><input id="cables" type="checkbox">Show them</label><label class="check"><input id="trim" type="checkbox">Hold up its own weight</label></div>
-    <div id="spring-sliders"></div><p id="load" class="soft gap"></p><p class="soft gap">Tendons turn orange as they pull harder and blue when slack.</p></details>
+  <details id="motors" open><summary>Motors and tendons</summary><label class="check"><input id="cables" type="checkbox">Show them</label>
+    <div id="motor-sliders"></div><p id="load" class="soft gap"></p><p class="soft gap">Spool turn: <span id="turns"></span></p><p class="soft gap">Eight motors per arm sit under the table and wind the tendons. Tendons turn orange as they pull harder.</p></details>
   <details><summary>Claw tuning</summary><div id="tune-sliders"></div>
     <label class="check"><input id="tilt" type="checkbox">Claw follows hand tilt</label>
     <div class="row two"><button id="cal-open">Set open hand</button><button id="cal-closed">Set closed hand</button><button id="recal">Set table height</button><button id="floor">Reset floor</button></div><div class="row"><button id="tune-reset">Reset tuning</button></div></details>

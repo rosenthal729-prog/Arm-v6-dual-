@@ -1,7 +1,7 @@
 // The floating headset menu: a chip that opens into five tabs, drawn on a canvas.
 import * as THREE from "three";
 import { settings, change, RANGE } from "./settings.js";
-import { SECTION_MAX } from "./config.js";
+import { SECTION_MAX, TENDON } from "./config.js";
 import { MODES } from "./modes.js";
 
 export const SIZE = { w: 0.34, h: 0.46, px: 740, py: 1001 };
@@ -44,10 +44,11 @@ export class Panel {
         [sec(0, "Lower pitch")], [sec(1, "Lower yaw")], [sec(2, "Upper pitch")], [sec(3, "Upper yaw")],
         [s("wrist", "Bearing rotation", () => a.arm.wrist, (v) => a.setWrist(v), [-180, 180, 1], (v) => `${Math.round(v)}°`)], [s("claw", "Claw", () => a.arm.gripGoal * 100, (v) => a.setClaw(v / 100), [0, 100, 1], (v) => `${Math.round(v)}%`)],
       ],
-      springs: [
-        [b("cables", "Show tendons and springs", () => change({ cables: !settings.cables }), () => settings.cables)], [b("trim", "Hold up its own weight", () => change({ trim: !settings.trim }), () => settings.trim)],
-        [tune("preload", "Tendon preload", (v) => `${v.toFixed(1)} N`)], [tune("spring", "Spring stiffness", (v) => `${v.toFixed(1)} N/mm`)], [tune("band", "Finger band strength", (v) => `${v.toFixed(2)}x`)],
-        [info(() => `Hardest pull: ${a.load().id}, ${a.load().pull.toFixed(1)} N`)], [info(() => `Closest servo: ${Math.round(a.load().share * 100)}% of its limit`)], [info(() => `Claw is ${a.load().give.toFixed(1)} mm from its aim`)], [info(() => (a.load().slack ? "A tendon is slack" : "No slack tendons"))],
+      motors: [
+        [b("cables", "Show motors and tendons", () => change({ cables: !settings.cables }), () => settings.cables)],
+        [tune("motor", "Motor speed", (v) => `${v}°/s`)], [tune("preload", "Tendon preload", (v) => `${v.toFixed(1)} N`)], [tune("band", "Finger band strength", (v) => `${v.toFixed(2)}x`)],
+        [info(() => `Hardest pull: ${a.load().id}, ${a.load().pull.toFixed(1)} N`)], [info(() => `Busiest motor: ${Math.round(a.load().share * 100)}% of its limit`)],
+        ...[0, 2, 4, 6].map((k) => [k, k + 1].map((i) => info(() => `${TENDON.list[i][0]} spool: ${Math.round(a.load().turns[i])}°`))),
       ],
       system: [
         [b("rec", () => (a.recorder.on ? "Pause recording" : "Record motion"), () => a.toggleRecord(), () => a.recorder.on)], [b("jsonl", "Save JSONL", () => a.export("jsonl")), b("csv", "Save CSV", () => a.export("csv"))],
@@ -63,7 +64,7 @@ export class Panel {
     const W = SIZE.px - 2 * M, place = (list, y, h = ROW) => { const w = (W - GAP * (list.length - 1)) / list.length; list.forEach((c, i) => (c.rect = [M + i * (w + GAP), y, w, h])); return list; };
     this.tabs = {}; const rows = this.rows();
     this.chip = { id: "chip", label: () => (this.open ? "Close" : "Menu"), run: () => { this.open = !this.open; }, rect: [SIZE.px - M - 130, 16, 130, 60] };
-    const tabs = place(["tuning", "copilot", "manual", "springs", "system"].map((t) => ({ id: `tab-${t}`, label: t === "copilot" ? "Co-pilot" : cap(t), run: () => { this.tab = t; }, on: () => this.tab === t })), HEAD + 6, 58);
+    const tabs = place(["tuning", "copilot", "manual", "motors", "system"].map((t) => ({ id: `tab-${t}`, label: t === "copilot" ? "Co-pilot" : cap(t), run: () => { this.tab = t; }, on: () => this.tab === t })), HEAD + 6, 58);
     for (const t in rows) { let y = HEAD + 80; this.tabs[t] = [this.chip, ...tabs, ...rows[t].flatMap((r) => { const p = place(r, y); y += ROW + GAP + (r[0].slider ? 6 : 2); return p; })]; }
   }
   get controls() { return this.open ? this.tabs[this.tab] : [this.chip]; }

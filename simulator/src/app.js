@@ -4,7 +4,7 @@ import { Recorder, download, toCsv, toJsonl } from "./telemetry.js";
 import { settings, change, resetTuning } from "./settings.js";
 import { poseCommand, tendons } from "./kinematics.js";
 import { SECTION_MAX, TENDON } from "./config.js";
-import { BODY } from "./tension.js";
+import { BODY, motorAngles } from "./tension.js";
 import { clawAngles } from "./claw.js";
 import { parsePhrase } from "./voice.js";
 
@@ -12,7 +12,7 @@ const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 export class App {
   constructor({ world, copilot, sound }) {
     Object.assign(this, { world, copilot, sound }); this.active = 0; this.message = ""; this.until = 0; this.gesture = null; this.demo = false; this.layout = "bench"; this.touched = 0; this.clock = 0;
-    world.tune = settings; // preload, spring, band and trim come straight from the sliders
+    world.tune = settings; // motor speed, preload and band come straight from the sliders
     this.modes = new Modes(world, copilot, { activeArm: () => this.active, say: (t) => this.say(t) });
     this.recorder = new Recorder(() => this.sample()); this.bridge = null; this.heard = []; this.view = null; this.seen = 0; this.last = world.arms.map((a) => [...a.q, a.grip]);
   }
@@ -85,22 +85,21 @@ export class App {
   }
   sample() {
     const a = this.arm, g = clawAngles(a.grip), s = this.copilot.state(), h = this.hand || {};
-    return { handedness: h.side || settings.hand, joints: h.joints || null, gripSpreadMm: h.spread ?? null, activeArmId: this.active + 1, gripNormalized: a.grip, clawProximalDeg: g.proximal, clawDistalDeg: g.distal, motionScale: settings.motionScale, heldObjectId: a.holding, stage: this.modes.estop ? "estop" : this.modes.mode, tendonTensionN: a.tension.map((t) => +t.toFixed(2)), arms: this.world.arms.map((b) => ({ ...poseCommand(b.q, b.index + 1), arm: b.index + 1, tip: b.pose.tip, wrist: b.wrist, grip: b.grip, holding: b.holding })), objects: s.objects };
+    return { handedness: h.side || settings.hand, joints: h.joints || null, gripSpreadMm: h.spread ?? null, activeArmId: this.active + 1, gripNormalized: a.grip, clawProximalDeg: g.proximal, clawDistalDeg: g.distal, motionScale: settings.motionScale, heldObjectId: a.holding, stage: this.modes.estop ? "estop" : this.modes.mode, motorDeg: motorAngles(a.drive).map((t) => +t.toFixed(1)), tendonTensionN: a.tension.map((t) => +t.toFixed(2)), arms: this.world.arms.map((b) => ({ ...poseCommand(b.q, b.index + 1), arm: b.index + 1, tip: b.pose.tip, wrist: b.wrist, grip: b.grip, holding: b.holding })), objects: s.objects };
   }
   toggleRecord() { const on = this.recorder.toggle(); this.say(on ? "Recording" : this.recorder.status); }
   export(kind) { const f = this.recorder.frames; if (!f.length) return this.say("Nothing recorded yet"); download(`arm-v3-telemetry-${stamp()}.${kind}`, kind === "csv" ? toCsv(f) : toJsonl(f), kind === "csv" ? "text/csv" : "application/x-ndjson"); this.say(`Saved ${f.length} frames`); }
   resetTuning() { resetTuning(); this.say("Tuning reset"); }
-  json() { const t = Object.fromEntries(tendons(this.arm.q).map((k) => [k.id, Math.round(k.mm * 10) / 10])); return JSON.stringify({ ...poseCommand(this.arm.q, 1), tendons_mm: t, tension_n: this.arm.tension.map((v) => +v.toFixed(1)) }, null, 1); }
+  json() { const t = Object.fromEntries(tendons(this.arm.q).map((k) => [k.id, Math.round(k.mm * 10) / 10])); return JSON.stringify({ ...poseCommand(this.arm.q, 1), tendons_mm: t, motor_deg: motorAngles(this.arm.drive).map((v) => Math.round(v)), tension_n: this.arm.tension.map((v) => +v.toFixed(1)) }, null, 1); }
 
-  /** How the tendons are doing: the hardest pull, and how far the fingertips sit from where the servos aim. */
-  load() { const a = this.arm, t = a.tension, i = t.indexOf(Math.max(...t)), d = a.pose.tip.map((v, k) => v - a.drivePose.tip[k]); return { id: TENDON.list[i][0], pull: t[i], share: Math.max(...t.map((v, k) => v / BODY.stall[TENDON.list[k][2]])), give: Math.hypot(...d) * 1000, slack: a.slack }; }
+  /** How the tendons and motors are doing: the hardest pull, how near its motor is to stalling, and how far each spool has turned. */
+  load() { const a = this.arm, t = a.tension, i = t.indexOf(Math.max(...t)), turns = motorAngles(a.drive); return { id: TENDON.list[i][0], pull: t[i], share: Math.max(...t.map((v, k) => v / BODY.stall[TENDON.list[k][2]])), turn: turns[i], turns, slack: a.slack }; }
 
   /** One fixed simulation step. */
   step(dt) {
     this.clock += dt;
     if (this.demo) for (const a of this.world.arms) { if (this.layout === "single" && a !== this.arm) continue; a.resting = false; const p = demoPose(a, this.clock); a.goal = p.q; a.gripGoal = a.holding ? a.gripGoal : p.grip; a.wristGoal = p.wrist; }
     else if (this.layout !== "single") { this.modes.update(dt); this.copilot.update(dt); }
-    for (const a of this.world.arms) a.trim = settings.trim || a !== this.arm; // the co-pilot always allows for weight
     this.world.step(dt);
     const max = settings.maxClamp / 100; if (this.arm.gripGoal > max) this.arm.gripGoal = max;
   }

@@ -107,7 +107,7 @@ class ArmView {
     for (const g of [this.fixed, this.head]) g.children.forEach((m) => { m.userData.mat ??= m.material; m.material = on ? xray.clear : m.userData.mat; });
     this.collar.traverse((m) => { if (m.isMesh) { m.userData.mat ??= m.material; m.material = on ? xray.collar : m.userData.mat; } });
   }
-  update(arm, showTube, cables, spring) {
+  update(arm, showTube, cables) {
     this.collar.position.y += ((arm.grip > 0.02 || arm.gripGoal > 0.02 ? -0.0031 : 0) - this.collar.position.y) * 0.2; // slides to engage the clasp drive
     const key = arm.q.join();
     if (key !== this.lastQ) {
@@ -123,7 +123,7 @@ class ArmView {
       f.prox.quaternion.copy(f.qp).multiply(this.q.setFromAxisAngle(this.x, a.proximal * DEG));
       f.dist.quaternion.copy(f.qd).multiply(this.q.setFromAxisAngle(this.x, a.distal * DEG));
     }
-    if (cables) this.soft.update(arm, spring, this.fingers);
+    if (cables) this.soft.update(arm, this.fingers);
   }
 }
 
@@ -148,7 +148,7 @@ export class BenchView {
   constructor(world, rig) {
     this.world = world; this.group = new THREE.Group(); this.showTube = true;
     const std = (c, r = 0.8, m = 0.1) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(BENCH.radius, BENCH.radius, 0.012, 64), std(0x2d333d)); top.position.y = -0.006;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(BENCH.radius, BENCH.radius, 0.012, 64), std(0x2d333d)); top.position.y = -0.006; this.top = top.material;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(BENCH.radius, 0.0015, 8, 96), std(0x7e8794, 0.4, 0.7)); rim.rotation.x = Math.PI / 2;
     const mat = new THREE.Mesh(new THREE.CircleGeometry(0.03, 48), std(0x8f99a5, 0.95, 0)); mat.rotation.x = -Math.PI / 2; mat.position.y = 0.0003;
     const cross = new THREE.Mesh(new THREE.RingGeometry(0.0105, 0.0115, 4, 1, Math.PI / 4), std(0x35b8c9, 0.9, 0)); cross.rotation.x = -Math.PI / 2; cross.position.y = 0.0006;
@@ -164,8 +164,8 @@ export class BenchView {
     this.sync();
   }
   setXray(on) { this.xray = on; this.arms.forEach((a) => a.setXray(on)); }
-  /** Tendons, springs and bands. The tube turns see-through so they show. */
-  setCables(on) { this.cables = on; mats.tube.transparent = on; mats.tube.opacity = on ? 0.2 : 1; mats.tube.depthWrite = !on; mats.tube.needsUpdate = true; for (const s of this.stands) { s.children[0].visible = !on; s.children[1].visible = on; } }
+  /** Tendons, motors and bands. The tube and the table top turn see-through so they show. */
+  setCables(on) { this.cables = on; mats.tube.transparent = on; mats.tube.opacity = on ? 0.2 : 1; mats.tube.depthWrite = !on; mats.tube.needsUpdate = true; Object.assign(this.top, { transparent: on, opacity: on ? 0.55 : 1, depthWrite: !on, needsUpdate: true }); for (const s of this.stands) { s.children[0].visible = !on; s.children[1].visible = on; } }
   /** Show only one arm, or all four with null. */
   setSolo(index) { this.solo = index; this.arms.forEach((a, i) => { a.group.visible = this.stands[i].visible = index === null || i === index; }); }
   sync() {
@@ -181,7 +181,7 @@ export class BenchView {
   }
   update(active) {
     if (this.cables !== !!(this.world.tune.cables ?? true)) this.setCables(!!(this.world.tune.cables ?? true));
-    this.world.arms.forEach((a, i) => { this.arms[i].update(a, this.showTube, this.cables, this.world.tune.spring); this.rings[i].visible = i === active; this.rings[i].material.color.setHex(a.blocked ? 0xe5762a : 0x35b8c9); });
+    this.world.arms.forEach((a, i) => { this.arms[i].update(a, this.showTube, this.cables); this.rings[i].visible = i === active; this.rings[i].material.color.setHex(a.blocked ? 0xe5762a : 0x35b8c9); });
     for (const o of this.world.objects) {
       const m = this.objects.get(o.id); m.position.set(o.pos.x, o.pos.y, o.pos.z);
       if (o.heldBy === null) { m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.yaw * DEG); m.userData.rel = null; }

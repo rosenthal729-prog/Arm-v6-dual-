@@ -21,7 +21,7 @@ Open the site in the Quest browser and choose **Enter VR** or **Passthrough**.
 - Bring your five fingertips together to close the claw, spread them to open it. **Set open** and **Set closed** save your own range.
 - Turn your hand to rotate the claw. Point at another arm for half a second to take it.
 - Controllers: hold the side button or use the sticks to move, side button and stick to twist, trigger for the claw, A for the next arm, X to talk.
-- The menu has five tabs: Tuning, Co-pilot, Manual, Springs and System. Press with a fingertip, or aim and pinch. Drag the bar on the table edge to change its height.
+- The menu has five tabs: Tuning, Co-pilot, Manual, Motors and System. Press with a fingertip, or aim and pinch. Drag the bar on the table edge to change its height.
 
 ## On the page
 
@@ -51,10 +51,10 @@ A command ends as `done` or `failed` with a reason. `done` is only reported afte
 - A block is held only when the claw pads close to its actual size, and it must fit the open claw. The largest cube with no clearance is 15.0 mm, so the blocks are 12 mm.
 - Arms stop before touching the table or each other. Blocks need support, or they fall.
 
-- **Tendons:** four per section, routed through the plate holes. The servos set tendon lengths, and the arm hangs from them. Upper tendons also pass through the lower section.
-- **Springs:** one in line with each tendon. The arm lags behind fast moves, overshoots a little and settles. With "Hold up its own weight" off, it sags.
+- **Motors:** eight MG90S servos per arm, one per tendon, under the table. Each winds its tendon on a spool, and the spools turn by the amount the pose needs. The motor with the furthest to turn sets the speed of the move.
+- **Tendons:** four per section, routed from the spool to a guide pulley, up the stand and through the plate holes. Upper tendons also pass through the lower section. The arm hangs on them, with gravity and a force limit on every motor.
 - **Rubber bands:** one on the back of each finger. They open the claw, fast at first and slower near the end, and closing works against them.
 
-`src/tension.js` holds the numbers. Tendon position and servo strength come from the design files. Masses are estimates (36 g claw, 36 g moving arm), and the springs (2 N/mm, 2.5 N preload) are a proposal, not a chosen part. The sleeve's own stiffness, friction and tendon stretch are not modelled. A grab that works here is a good sign, not proof.
+`src/tension.js` and `src/motors.js` hold the numbers. Tendon position, servo size and servo strength come from the design files. The spools are 35.7 mm and 71.4 mm across, so that full travel fits in 160 degrees of servo turn. The shared motor rings, the masses (36 g claw, 36 g moving arm) and the stiffness of a held line (20 N/mm) are estimates or proposals. The sleeve's own stiffness, friction and gear play are not modelled. A grab that works here is a good sign, not proof.
 
 `?debug` in the address exposes internals for tests.

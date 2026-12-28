@@ -1,8 +1,9 @@
-// The parts that bend: tendons, in-line springs, and the rubber bands on the fingers.
+// What moves the arm: tendons, the motors and spools that wind them, and the rubber bands on the fingers.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { DEG, TENDON } from "./config.js";
-import { BODY, tendonPaths } from "./tension.js";
+import { BODY, motorAngles, tendonPaths } from "./tension.js";
+import { SERVO, motorLayout } from "./motors.js";
 
 const V = THREE.Vector3, SIDES = 5;
 /** Many thin cords in one mesh. Each cord keeps its number of points; each has its own colour. */
@@ -29,29 +30,41 @@ const X = new V(1, 0, 0), Y = new V(0, 1, 0);
 const cordMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), bandMat = new THREE.MeshStandardMaterial({ color: 0xc58a4a, roughness: 0.85 }), steel = new THREE.MeshStandardMaterial({ color: 0xc9d0d8, metalness: 0.9, roughness: 0.28 });
 const line = new THREE.MeshStandardMaterial({ color: 0xe9edf2, roughness: 0.6 });
 const EASY = new THREE.Color(0xe9edf2), HARD = new THREE.Color(0xff5a2c), LOOSE = new THREE.Color(0x4f8dff);
-const coil = (() => { // one unit tall, so its height can follow the pull
-  const turns = 9, R = 0.0023, pts = []; for (let i = 0; i <= turns * 12; i++) { const a = (i / 12) * Math.PI * 2; pts.push(new V(R * Math.cos(a), (i / (turns * 12)) * 0.02, R * Math.sin(a))); }
-  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 12, 0.00042, 5); g.scale(1, 50, 1); return g;
+// One spool of radius 1 mm and height 1 m, so each motor can scale it. The holes and the clamp screw show it turning.
+const spoolShape = (() => {
+  const s = new THREE.Shape().absarc(0, 0, 0.001, 0, Math.PI * 2); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, h = new THREE.Path(); h.absarc(0.0006 * Math.cos(a), 0.0006 * Math.sin(a), 0.00021, 0, Math.PI * 2, true); s.holes.push(h); }
+  return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 28 }).rotateX(-Math.PI / 2).translate(0, -0.5, 0);
 })();
+const clampShape = new THREE.BoxGeometry(0.00075, 1.5, 0.00022).translate(0.0004, 0.1, 0), wheel = new THREE.CylinderGeometry(SERVO.pulley, SERVO.pulley, 0.002, 20).rotateX(Math.PI / 2);
+const caseShape = mergeGeometries([new THREE.BoxGeometry(SERVO.long, SERVO.tall * 0.8, SERVO.wide).translate(0, -SERVO.tall * 0.4, 0), new THREE.BoxGeometry(SERVO.long * 1.4, 0.0024, SERVO.wide).translate(0, -SERVO.tall * 0.26, 0), new THREE.CylinderGeometry(SERVO.wide / 2, SERVO.wide / 2, 0.004, 20).translate(0.0055, 0.002, 0)]);
+const caseMat = new THREE.MeshStandardMaterial({ color: 0x2f62b8, roughness: 0.35, metalness: 0.05 }), spoolMat = [0xd7dde5, 0xe3b04b].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.25 })), red = new THREE.MeshStandardMaterial({ color: 0xd2352c, roughness: 0.5 });
 
-const FOOT = -0.060, REST = 0.016; // springs stand in the pedestal
 export class SoftParts {
   constructor(index) {
-    this.group = new THREE.Group(); this.cords = new Cords(TENDON.list.map(([, , g]) => (g ? 18 : 10)), cordMat, 0.0004);
-    this.springs = new THREE.InstancedMesh(coil, steel, 8); this.springs.frustumCulled = false; this.group.add(this.cords.mesh, this.springs);
+    this.group = new THREE.Group(); this.cords = new Cords(TENDON.list.map(([, , g]) => (g ? 19 : 11)), cordMat, 0.0004);
+    this.motors = motorLayout(index); this.up = new V(0, 1, 0); this.q = new THREE.Quaternion(); this.m = new THREE.Matrix4(); const many = (g, m, n) => { const k = new THREE.InstancedMesh(g, m, n); k.frustumCulled = false; k.userData.arm = index; this.group.add(k); return k; };
+    this.spools = spoolMat.map((m) => many(spoolShape, m, 4)); this.marks = many(clampShape, red, 8); const cases = many(caseShape, caseMat, 8), wheels = many(wheel, steel, 8); this.group.add(this.cords.mesh);
+    this.motors.forEach((k, i) => {
+      const [x, y, z] = k.centre, a = -k.angle, s = 0.0055; // the servo shaft sits off centre in its case
+      cases.setMatrixAt(i, this.m.compose(new V(x - s * Math.cos(k.angle), y - SERVO.spool / 2 - 0.004, z - s * Math.sin(k.angle)), this.q.setFromAxisAngle(this.up, a), new V(1, 1, 1)));
+      const [px, py, pz] = k.pulley, dx = k.leave[0] - px, dz = k.leave[2] - pz, l = Math.hypot(dx, dz); wheels.setMatrixAt(i, this.m.compose(new V(px + (dx / l) * SERVO.pulley, py + SERVO.pulley, pz + (dz / l) * SERVO.pulley), this.q.setFromAxisAngle(this.up, -Math.atan2(dz, dx)), new V(1, 1, 1)));
+    });
     this.bands = new Cords([7, 7, 7], bandMat, 0.0004, 0.001); this.pulls = new Cords([8, 8, 8], line, 0.0003); this.claw = new THREE.Group(); this.claw.add(this.bands.mesh, this.pulls.mesh);
-    for (const m of [this.cords.mesh, this.springs, this.bands.mesh, this.pulls.mesh]) m.userData.arm = index;
-    this.spot = TENDON.list.map(([, a]) => [0.00994 * Math.cos(a * DEG), -0.00994 * Math.sin(a * DEG)]); this.m = new THREE.Matrix4(); this.key = this.grip = null; this.colors = TENDON.list.map(() => new THREE.Color());
+    for (const m of [this.cords.mesh, this.bands.mesh, this.pulls.mesh]) m.userData.arm = index;
+    this.key = this.grip = null; this.colors = TENDON.list.map(() => new THREE.Color());
   }
-  update(arm, spring, fingers) {
-    const key = arm.q.join() + arm.tension.map((t) => t.toFixed(2)).join();
+  update(arm, fingers) {
+    const key = arm.q.join() + arm.drive.join() + arm.tension.map((t) => t.toFixed(2)).join();
     if (key !== this.key) {
-      this.key = key; const paths = tendonPaths(arm.q, 0).map((p) => p.map((c) => new V(...c)));
+      this.key = key; const paths = tendonPaths(arm.q, this.motors).map((p) => p.map((c) => new V(...c)));
       arm.tension.forEach((T, i) => {
-        const h = Math.min(0.045, REST + T / spring / 1000), [x, z] = this.spot[i]; this.springs.setMatrixAt(i, this.m.makeScale(1, h, 1).setPosition(x, FOOT, z)); paths[i][0].y = FOOT + h;
         const k = Math.min(1, T / BODY.stall[TENDON.list[i][2]]); if (T < 0.05) this.colors[i].copy(LOOSE); else this.colors[i].copy(EASY).lerp(HARD, Math.max(0, k * 1.25 - 0.25));
       });
-      this.springs.instanceMatrix.needsUpdate = true; this.cords.shape(paths); this.cords.tint(this.colors);
+      motorAngles(arm.drive).forEach((deg, i) => { // unwinding and winding spools
+        const k = this.motors[i], r = k.radius * 1000; this.m.compose(new V(...k.centre), this.q.setFromAxisAngle(this.up, -k.angle + deg * DEG), new V(r, SERVO.spool, r));
+        this.spools[k.group].setMatrixAt(i % 4, this.m); this.marks.setMatrixAt(i, this.m);
+      });
+      for (const s of [...this.spools, this.marks]) s.instanceMatrix.needsUpdate = true; this.cords.shape(paths); this.cords.tint(this.colors);
     }
     if (this.grip !== arm.grip) { // bands run up the back of each finger, the pull lines up the palm side
       this.grip = arm.grip; const back = [], palm = [], face = [];
@@ -67,7 +80,7 @@ export class SoftParts {
   }
 }
 
-/** An open stand, so the springs inside can be seen. */
+/** An open stand, so the tendons inside can be seen. */
 export function cage(height, material) {
   const parts = [new THREE.CylinderGeometry(0.025, 0.025, 0.007, 32).translate(0, 0.0035, 0), new THREE.CylinderGeometry(0.021, 0.021, 0.004, 32).translate(0, height - 0.002, 0)];
   for (let i = 0; i < 4; i++) { const a = (i + 0.5) * Math.PI / 2; parts.push(new THREE.CylinderGeometry(0.002, 0.002, height, 10).translate(0.0185 * Math.cos(a), height / 2, 0.0185 * Math.sin(a))); }

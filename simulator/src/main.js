@@ -10,7 +10,7 @@ import { Sound } from "./sound.js";
 import { Listener } from "./voice.js";
 import { Bridge } from "./bridge.js";
 import { settings, change, RANGE } from "./settings.js";
-import { SECTION_MAX } from "./config.js";
+import { SECTION_MAX, TENDON } from "./config.js";
 import { poseCommand, sections, tendons } from "./kinematics.js";
 import "./style.css";
 
@@ -93,7 +93,7 @@ all("[data-gesture]").forEach((b) => (b.onclick = () => app.setGesture(b.dataset
 click("stack3", () => app.command({ cmd: "stack", count: 3 })); click("stack4", () => app.command({ cmd: "stack", count: 4 })); click("join", () => app.modes.join()); click("ready", () => app.modes.ready()); click("hold", () => app.modes.hold()); click("pass", () => app.modes.pass()); click("stop", () => app.modes.stop()); click("reset", () => app.reset());
 click("record", () => app.toggleRecord()); click("jsonl", () => app.export("jsonl")); click("csv", () => app.export("csv")); click("cal-open", () => xr.calibrate("open")); click("cal-closed", () => xr.calibrate("closed")); click("tune-reset", () => app.resetTuning()); click("floor", () => xr.resetFloor?.() ?? xr.drive.drop()); click("recal", () => xr.recalibrate());
 click("mute", () => change({ muted: !settings.muted })); click("copy", () => navigator.clipboard?.writeText(app.json()).then(() => app.say("Copied")).catch(() => app.say("Copy was blocked")));
-$("demo").onchange = (e) => app.setDemo(e.target.checked); $("xray").onchange = (e) => app.setXray(e.target.checked); $("tube").onchange = (e) => (bench.showTube = e.target.checked); $("cables").onchange = (e) => change({ cables: e.target.checked }); $("trim").onchange = (e) => change({ trim: e.target.checked }); $("tilt").onchange = (e) => change({ tilt: e.target.checked }); $("read").onchange = (e) => change({ readAloud: e.target.checked }); $("finish").onchange = (e) => setFinish(e.target.value);
+$("demo").onchange = (e) => app.setDemo(e.target.checked); $("xray").onchange = (e) => app.setXray(e.target.checked); $("tube").onchange = (e) => (bench.showTube = e.target.checked); $("cables").onchange = (e) => change({ cables: e.target.checked }); $("tilt").onchange = (e) => change({ tilt: e.target.checked }); $("read").onchange = (e) => change({ readAloud: e.target.checked }); $("finish").onchange = (e) => setFinish(e.target.value);
 
 const slider = (id, label, range, get, set, show) => {
   const l = document.createElement("label"), s = document.createElement("span"), v = document.createElement("b"), i = document.createElement("input"); l.className = "slider"; s.textContent = label; s.append(v); i.type = "range"; i.id = id; [i.min, i.max, i.step] = range; i.oninput = () => { set(+i.value); v.textContent = show(+i.value); }; l.append(s, i);
@@ -103,7 +103,7 @@ const pct = (v) => `${Math.round(v)}%`, deg = (v) => `${Math.round(v)}°`, mm = 
 const tune = (k, label, show, after) => slider(`t-${k}`, label, RANGE[k], () => settings[k], (v) => { change({ [k]: v }); after?.(); }, show);
 const groups = {
   "tune-sliders": [tune("motionScale", "Movement", (v) => `${x2(v)}x`), tune("sensitivity", "Claw sensitivity", (v) => `${x2(v)}x`), tune("damping", "Smoothing", x2), tune("maxClamp", "Max clamp", pct), tune("closed", "Closed distance", mm), tune("open", "Open distance", mm), tune("height", "Table height in headset", (v) => `${x2(v)} m`, () => xr.setHeight())],
-  "spring-sliders": [tune("preload", "Tendon preload", (v) => `${v.toFixed(1)} N`), tune("spring", "Spring stiffness", (v) => `${v.toFixed(1)} N/mm`), tune("band", "Finger band strength", (v) => `${x2(v)}x`)],
+  "motor-sliders": [tune("motor", "Motor speed", (v) => `${v}°/s`), tune("preload", "Tendon preload", (v) => `${v.toFixed(1)} N`), tune("band", "Finger band strength", (v) => `${x2(v)}x`)],
   "section-sliders": [...["Lower pitch", "Lower yaw", "Upper pitch", "Upper yaw"].map((t, i) => slider(`s${i}`, t, [-SECTION_MAX[0], SECTION_MAX[0], 0.1], () => app.arm.q[i], (v) => app.setSection(i, v), deg)), slider("wrist", "Bearing rotation", [-180, 180, 1], () => app.arm.wrist, (v) => app.setWrist(v), deg), slider("grip", "Claw", [0, 100, 1], () => app.arm.gripGoal * 100, (v) => app.setClaw(v / 100), pct)],
   "sound-sliders": [slider("volume", "Volume", [0, 100, 5], () => settings.volume * 100, (v) => change({ volume: v / 100 }), pct)],
 };
@@ -118,10 +118,10 @@ function hud() {
   press("[data-arm]", "arm", (v) => +v === app.active); press("[data-own]", "own", (v) => m.uses(+v)); press("[data-count]", "count", (v) => m.arms().length === +v); press("[data-mode]", "mode", (v) => v === m.mode && !m.estop); press("[data-gesture]", "gesture", (v) => v === app.gesture); press("[data-layout]", "layout", (v) => v === app.layout);
   all("[data-own]").forEach((b) => { b.disabled = +b.dataset.own === app.active; b.lastElementChild.textContent = m.owner(+b.dataset.own); }); $("hold").setAttribute("aria-pressed", m.held);
   for (const id in groups) groups[id].forEach((s) => s.sync());
-  $("demo").checked = app.demo; $("xray").checked = !!bench.xray; $("tube").checked = bench.showTube; $("tilt").checked = settings.tilt; $("cables").checked = settings.cables; $("trim").checked = settings.trim; $("read").checked = settings.readAloud;
+  $("demo").checked = app.demo; $("xray").checked = !!bench.xray; $("tube").checked = bench.showTube; $("tilt").checked = settings.tilt; $("cables").checked = settings.cables; $("read").checked = settings.readAloud;
   set("mute", settings.muted ? "Sound off" : "Sound on"); set("record", app.recorder.on ? "Pause" : "Record"); set("rec-status", app.recorder.status);
   const s = sections(a.q); set("pose", `Lower ${deg(s[0].bend)} toward ${deg(s[0].dir)}, upper ${deg(s[1].bend)} toward ${deg(s[1].dir)}`);
-  if ($("springs").open) { const l = app.load(); set("load", `Hardest pull: ${l.id}, ${l.pull.toFixed(1)} N. Closest servo is at ${Math.round(l.share * 100)}% of its limit. The claw sits ${l.give.toFixed(1)} mm from its aim.${l.slack ? " A tendon is slack." : ""}`); }
+  if ($("motors").open) { const l = app.load(); set("load", `Hardest pull: ${l.id}, ${l.pull.toFixed(1)} N. The busiest motor is at ${Math.round(l.share * 100)}% of its limit.`); set("turns", l.turns.map((v, i) => `${TENDON.list[i][0]} ${Math.round(v)}°`).join(", ")); }
   if ($("data").open) { $("tendons").innerHTML = tendons(a.q).map((t) => `<div><dt>${t.id}</dt><dd>${t.mm.toFixed(1)}</dd></div>`).join(""); set("json", app.json()); }
 }
 function resize() { if (renderer.xr.isPresenting) return; const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.fov = camera.aspect < 1 ? 52 : 38; camera.updateProjectionMatrix(); }
