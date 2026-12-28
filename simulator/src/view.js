@@ -7,6 +7,7 @@ import { clawAngles } from "./claw.js";
 import { COLORS } from "./world.js";
 import { SoftParts, cage } from "./soft.js";
 import { Bay, deskShape } from "./bay.js";
+import { BuildView } from "./buildview.js";
 
 export const FINISHES = {
   "Black and silver": { dark: 0x171a20, light: 0xd5dbe4, ball: 0x3a4048, tip: 0x35b8c9, tube: 0x30353d },
@@ -147,14 +148,14 @@ export async function loadRig(url) {
 
 export class BenchView {
   constructor(world, rig) {
-    this.world = world; this.group = new THREE.Group(); this.showTube = true;
+    this.world = world; this.rig = rig; this.group = new THREE.Group(); this.showTube = true;
     const std = (c, r = 0.8, m = 0.1) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
     const top = new THREE.Mesh(deskShape(), std(0x2d333d)); this.top = top.material;
     const edge = BENCH.half - BENCH.corner, loop = []; for (let i = 0; i < 4; i++) for (let k = 0; k <= 8; k++) { const a = (i + k / 8) * Math.PI / 2, f = (i + 0.5) * Math.PI / 2; loop.push(new THREE.Vector3(edge * Math.sign(Math.cos(f)) + BENCH.corner * Math.cos(a), 0, edge * Math.sign(Math.sin(f)) + BENCH.corner * Math.sin(a))); }
     const rim = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(loop, true, "catmullrom", 0), 200, 0.0015, 6, true), std(0x7e8794, 0.4, 0.7)); this.bay = new Bay(world);
-    const mat = new THREE.Mesh(new THREE.CircleGeometry(0.03, 48), std(0x8f99a5, 0.95, 0)); mat.rotation.x = -Math.PI / 2; mat.position.y = 0.0003;
+    const mat = this.mat = new THREE.Mesh(new THREE.CircleGeometry(0.03, 48), std(0x8f99a5, 0.95, 0)); mat.rotation.x = -Math.PI / 2; mat.position.y = 0.0003;
     const cross = new THREE.Mesh(new THREE.RingGeometry(0.0105, 0.0115, 4, 1, Math.PI / 4), std(0x35b8c9, 0.9, 0)); cross.rotation.x = -Math.PI / 2; cross.position.y = 0.0006;
-    this.group.add(top, rim, mat, cross, this.bay.group);
+    this.cross = cross; this.group.add(top, rim, mat, cross, this.bay.group);
     this.rings = []; this.stands = []; this.solo = null;
     this.arms = world.arms.map((a) => {
       const ped = new THREE.Group(), body = std(0x474f5b, 0.6, 0.3), solid = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, BENCH.pedestal, 32).translate(0, BENCH.pedestal / 2, 0), body), open = cage(BENCH.pedestal, body);
@@ -181,18 +182,26 @@ export class BenchView {
     const R = arm.pose.R, m = new THREE.Matrix4().set(R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, 0, 0, 0, 1);
     return new THREE.Quaternion().setFromRotationMatrix(m).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), arm.wrist * DEG));
   }
+  /** Swap between the blocks and the parts of the new arm. */
+  setBuild(build) {
+    this.build?.dispose(); this.build = build && new BuildView(build, this.rig); if (this.build) this.group.add(this.build.group);
+    for (const m of [...this.objects.values(), this.mat, this.cross]) m.visible = !build;
+  }
   update(active) {
+    if ((this.build?.build ?? null) !== (this.world.build ?? null)) this.setBuild(this.world.build);
     this.bay.update(this.world.time);
     if (this.cables !== !!(this.world.tune.cables ?? true)) this.setCables(!!(this.world.tune.cables ?? true));
     this.world.arms.forEach((a, i) => { this.arms[i].update(a, this.showTube, this.cables); this.rings[i].visible = i === active; this.rings[i].material.color.setHex(a.blocked ? 0xe5762a : 0x35b8c9); });
-    for (const o of this.world.objects) {
-      const m = this.objects.get(o.id); m.position.set(o.pos.x, o.pos.y, o.pos.z);
+    if (this.build) return this.build.update((o, m) => this.turn(o, m));
+    for (const o of this.world.objects) { const m = this.objects.get(o.id); m.position.set(o.pos.x, o.pos.y, o.pos.z); this.turn(o, m); }
+  }
+  /** Turn a drawn object with the claw that holds it, or keep it upright. */
+  turn(o, m) {
       if (o.heldBy === null) { m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.yaw * DEG); m.userData.rel = null; }
       else {
         const q = this.clawQuaternion(this.world.arms[o.heldBy]);
         m.userData.rel ??= q.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.yaw * DEG));
         m.quaternion.copy(q).multiply(m.userData.rel);
       }
-    }
   }
 }

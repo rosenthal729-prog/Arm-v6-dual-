@@ -2,6 +2,7 @@
 import { Modes, presetPose, demoPose } from "./modes.js";
 import { Recorder, download, toCsv, toJsonl } from "./telemetry.js";
 import { Autonomy } from "./auto.js";
+import { Build, Builder } from "./build.js";
 import { settings, change, resetTuning } from "./settings.js";
 import { poseCommand, tendons } from "./kinematics.js";
 import { SECTION_MAX, TENDON } from "./config.js";
@@ -16,7 +17,7 @@ export class App {
     Object.assign(this, { world, copilot, sound }); this.active = 0; this.message = ""; this.until = 0; this.gesture = null; this.demo = false; this.layout = "bench"; this.touched = 0; this.clock = 0;
     world.tune = settings; // motor speed, preload and band come straight from the sliders
     this.modes = new Modes(world, copilot, { activeArm: () => this.active, say: (t) => this.say(t) });
-    this.auto = new Autonomy(world, { say: (t) => this.say(t), log: (r) => this.onAuto?.(r) });
+    const talk = { say: (t) => this.say(t), log: (r) => this.onAuto?.(r) }; this.stacker = new Autonomy(world, talk); this.builder = new Builder(world, talk); this.auto = this.stacker;
     this.modes.onMode = (m, was) => { if (m === "autonomous") { if (this.auto.on) return this.auto.giveBack(); this.setDemo(false); if (this.layout === "single") this.setLayout("bench"); if (this.bridge) this.bridge.stream = false; this.auto.start(); } else if (this.auto.on) { this.auto.stop(); for (const a of this.modes.arms()) this.copilot.goHome(a); } };
     this.modes.onStop = () => this.auto.stop({ open: true });
     this.recorder = new Recorder(() => this.sample()); this.bridge = null; this.heard = []; this.view = null; this.seen = 0; this.last = world.arms.map((a) => [...a.q, a.grip]);
@@ -28,6 +29,7 @@ export class App {
     const a = this.arm, j = this.copilot.job;
     if (this.modes.estop) return "E-stop is on. Pick a co-pilot mode to clear it.";
     if (this.auto.on) return this.modes.held ? "Autonomous mode is paused" : this.auto.status();
+    if (this.world.build && !a.holding && !a.blocked) return this.world.build.status();
     if (a.blocked) return `Arm ${this.active + 1} stopped by the ${a.blocked}`;
     if (j) return `Co-pilot: ${j.arm ? `arm ${j.arm.index + 1}, ${j.steps?.[0]?.name || "planning"}` : "planning"}`;
     return a.holding ? `Arm ${this.active + 1} is holding ${a.holding}` : `You control arm ${this.active + 1}`;
@@ -61,13 +63,22 @@ export class App {
   /** Light up one kind of part. Pass the same part again to turn it off. */
   showPart(id) { const p = PARTS.find((k) => k.id === id); if (!p || !this.view) return; const on = this.view.bay.show(id); if (on) change({ cables: true }); this.say(on ? `${p.name}: ${p.where}` : "Highlight off"); }
   get part() { return this.view?.bay.on || null; }
+  /** Lay out a disassembled arm. The arms start on it at once, or wait for you with auto set to false. */
+  startBuild(auto = true) {
+    if (this.auto.on) this.auto.stop(); else this.copilot.stop("build mode"); this.setDemo(false); if (this.layout === "single") this.setLayout("bench");
+    for (const a of this.world.arms) a.gripGoal = 0; new Build(this.world); this.auto = this.builder;
+    if (auto) this.modes.set("autonomous"); this.say(auto ? "Building a new arm" : "Parts are laid out");
+  }
+  /** Put the parts away and bring the blocks back. */
+  leaveBuild() { if (!this.world.build) return; const on = this.auto.on; if (on) this.auto.stop(); this.world.reset(); this.auto = this.stacker; if (on) { this.modes.mode = "command"; for (const a of this.modes.arms()) this.copilot.goHome(a); } this.say("Blocks are back"); }
+  toggleBuild() { if (this.world.build) this.leaveBuild(); else this.startBuild(); }
   setDemo(on) { if (this.demo === on) return; if (on && this.auto.on) this.modes.set("command"); this.demo = on; if (on) { this.copilot.stop("demo"); this.clock = 0; } else for (const a of this.world.arms) { this.world.halt(a); if (!a.holding) a.gripGoal = 0; if (a !== this.arm) this.copilot.goHome(a); } }
   setLayout(l) {
     this.layout = l; this.world.solo = l === "single"; if (l === "single") { this.copilot.stop("single-arm view"); for (const a of this.world.arms) a.resting = false; }
     this.view?.setSolo(l === "single" ? this.active : null); this.onLayout?.(l);
   }
   setXray(on) { this.view?.setXray(on); }
-  reset() { const auto = this.auto.on; if (auto) this.auto.stop(); this.copilot.stop("reset"); this.modes.passing = null; this.world.reset(); if (auto) this.auto.start(); this.say("Blocks reset"); }
+  reset() { if (this.world.build) return this.startBuild(this.auto.on); const auto = this.auto.on; if (auto) this.auto.stop(); this.copilot.stop("reset"); this.modes.passing = null; this.world.reset(); if (auto) this.auto.start(); this.say("Blocks reset"); }
   command(c) {
     if (c?.cmd === "stop_all") { this.modes.stop(); return { id: c.id, status: "done" }; }
     if (c?.cmd === "hold") { this.modes.hold(); return { id: c.id, status: "done" }; }
@@ -77,6 +88,7 @@ export class App {
     if (c?.cmd === "set_settings") { change(c.settings || {}); return { id: c.id, status: "done", settings: { ...settings } }; }
     if (this.modes.estop && c?.cmd !== "status") { this.say("E-stop is on. Pick a co-pilot mode to clear it."); return { id: c?.id, status: "failed", reason: "estop" }; }
     if (this.layout === "single" && ["stack", "place", "pass"].includes(c?.cmd)) this.setLayout("bench");
+    if (["stack", "place", "pass"].includes(c?.cmd)) this.leaveBuild();
     if (this.auto.on && c?.cmd !== "status") this.modes.set("command");
     this.setDemo(false); this.modes.held = false; this.modes.wave = null; const r = this.copilot.command(c || {}); if (r.status === "failed" && r.reason) this.say(r.reason); return r;
   }
@@ -88,6 +100,7 @@ export class App {
     else if (p.do === "layout") { this.setLayout(p.layout); reply = p.layout === "single" ? "One arm" : "Four arms"; }
     else if (p.do === "claw") { this.setClaw(p.value); reply = p.value ? "Claw closing" : "Claw opening"; }
     else if (p.do === "reset") { this.reset(); reply = "Blocks reset"; }
+    else if (p.do === "build") { this.startBuild(); reply = "Building a new arm"; }
     else if (p.do === "home") { this.preset("home"); reply = "Straightening"; }
     else if (p.do === "nudge") { this.nudge(p.x, 0, p.z, 0.02); reply = "Moving"; }
     else if (p.do === "mode") { this.modes.set(p.mode); reply = `Mode ${p.mode}`; }
@@ -123,7 +136,7 @@ export class App {
     this.world.arms.forEach((a, i) => { const l = this.last[i], v = Math.hypot(...a.q.map((q, k) => q - l[k])); if (dt > 0) { joint = Math.max(joint, v / dt); claw = Math.max(claw, Math.abs(a.grip - l[4]) / dt); } this.last[i] = [...a.q, a.grip]; });
     this.sound.update(joint, claw);
     const ev = this.world.events; if (this.world.time < this.seen) this.seen = 0;
-    for (const e of ev) if (e.t > this.seen) { this.sound.click(e.type === "grab" ? 760 : 420); if (e.arm === this.active) this.recorder.capture(e.type); }
+    for (const e of ev) if (e.t > this.seen) { this.sound.click(e.type === "lock" ? 1180 : e.type === "grab" ? 760 : 420); if (e.arm === this.active) this.recorder.capture(e.type); }
     this.seen = this.world.time; this.recorder.capture(); this.bridge?.update(this.arm, dt);
   }
 }

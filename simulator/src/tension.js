@@ -40,7 +40,7 @@ export function initTension(arm) {
 /** Advance arm.q for one step. Returns the new pose vector without applying it. */
 export function hang(arm, object, tune, dt) {
   const key = arm.drive.join(); if (key !== arm.weightKey) { arm.weight = gravity(arm.drive); arm.weightKey = key; }
-  const load = object ? LOAD[object.kind] || 0 : 0, tau = arm.weight[0].map((v, i) => v + arm.weight[1][i] * load);
+  const load = object ? object.mass ?? LOAD[object.kind] ?? 0 : 0, tau = arm.weight[0].map((v, i) => v + arm.weight[1][i] * load);
   // The controller knows the weight and pulls a little harder to hold it up. It takes a moment to notice a new load.
   arm.trimmed = arm.trimmed ? arm.trimmed.map((v, i) => v + (tau[i] - v) * Math.min(1, dt * 8)) : tau.slice();
   const k = LINE, a = 2 * k * BODY.radius ** 2, t = arm.trimmed;

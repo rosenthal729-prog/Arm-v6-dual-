@@ -164,6 +164,7 @@ export class Copilot {
       }
       s.granted = true; job.clock = 0;
     }
+    if (s.hold && (o.locked ?? null) !== null) { while (job.steps[0].name !== "open") job.steps.shift(); job.clock = 0; return; } // it locked early
     if (s.hold && arm.holding !== o.id) return this.retry(job, `dropped ${o.id}`);
     if (s.check) {
       const e = Math.hypot(o.pos.x - job.at.x, o.pos.z - job.at.z) * 1000, dy = Math.abs(o.pos.y - (job.top + o.height / 2)) * 1000;
@@ -198,13 +199,15 @@ export class Copilot {
     const sol = solveDown(w.toBase(arm, job.cursor));
     if (sol.error < 0.004) arm.goal = sol.q;
     if (s.grip !== undefined) arm.gripGoal = s.grip;
+    if (s.open && job.clock > s.wait) arm.gripGoal = Math.max(0, arm.grip - 0.1); // just enough to let go
     // wrist: line the fingers up with the cube, or square the held cube to the bench
     const yaw = w.clawYaw(arm);
     if (s.align && o.kind === "cube") { const e = wrap((o.yaw - yaw) * 12) / 12; arm.wristGoal = arm.wrist + this.wristSign(arm) * e; }
+    if (s.face) arm.wristGoal = arm.wrist + this.wristSign(arm) * s.face();
     if (s.square) { const e = wrap(-o.yaw * 4) / 4; arm.wristGoal = arm.wrist + this.wristSign(arm) * e; }
 
     const t = arm.pose.tip, near = Math.hypot(t[0] - goal.x, t[1] - goal.y, t[2] - goal.z);
-    const aligned = !s.align || w.yawError(arm, o) < 2, squared = !s.square || Math.abs(wrap(o.yaw * 4) / 4) < 2;
+    const aligned = !s.align || w.yawError(arm, o) < 2, squared = s.face ? Math.abs(s.face()) < 2 : !s.square || Math.abs(wrap(o.yaw * 4) / 4) < 2;
     let done = near < (s.name === "approach" || s.name === "retreat" || s.name === "lift" || s.name === "carry" ? 0.002 : 0.0006) && aligned && squared;
     if (s.until) done = s.until();
     if (s.wait) done = done && job.clock > s.wait;

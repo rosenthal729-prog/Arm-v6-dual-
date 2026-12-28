@@ -2,6 +2,7 @@
 // One small co-pilot runs each arm. A block's target is worked out from what is on the table now, never from memory,
 // so moving a block by hand just changes the plan.
 import { Copilot } from "./copilot.js";
+import { limit } from "./kinematics.js";
 
 const HOMES = [[0.128, 0], [-0.128, 0], [0, 0.128], [0, -0.128], [0.15, 0.034], [-0.15, -0.034]];
 const ring = (n, r, each, turn = 0) => Array.from({ length: n }, (_, i) => { const a = ((i + turn) / n) * Math.PI * 2; return { x: r * Math.cos(a), z: r * Math.sin(a), n: each }; });
@@ -13,6 +14,7 @@ export const PLANS = Object.freeze([
   { name: "Three pairs", spots: ring(3, 0.03, 2, 0.75) }, spread,
 ]);
 const NEAR = 0.004;
+const DIRS = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].flatMap((c) => [-1, 0, 1].map((d) => [a, b, c, d])))).filter((d) => d.some(Boolean)).map((d) => d.map((v) => v / Math.hypot(...d)));
 
 export class Autonomy {
   constructor(world, { say = () => {}, log = () => {} } = {}) {
@@ -26,7 +28,7 @@ export class Autonomy {
   free(arm, keep) { for (const [z, i] of this.zones) if (i === arm.index && z !== keep) this.zones.delete(z); }
 
   start() {
-    for (const a of this.world.arms) { this.world.halt(a); a.gripGoal = 0; a.resting = false; } this.zones.clear(); this.lanes.forEach((l) => { l.job = null; l.queue = []; });
+    for (const a of this.world.arms) { this.world.halt(a); a.gripGoal = 0; a.resting = false; } this.zones.clear(); this.lanes.forEach((l) => { l.job = null; l.queue = []; l.stuck = l.escape = 0; });
     this.on = true; this.mine = null; this.stats = { moved: 0, plans: 0, retries: 0, skipped: 0 }; this.goal = new Map(); this.begin(0);
     for (const l of this.lanes) l.goHome(l.world.arms[l.lane]);
   }
@@ -66,12 +68,29 @@ export class Autonomy {
   }
   update(dt) {
     if (!this.on) return; const w = this.world; this.turn++;
-    for (const [z, i] of this.zones) { const a = w.arms[i], l = this.lanes[i]; if (!l.job && !a.resting) this.zones.delete(z); }
-    this.lanes.forEach((l, i) => { if (i !== this.mine && (this.turn + i) % 2 === 0) l.update(dt * 2); }); // half the arms each step keeps headsets smooth
+    this.sweep();
+    this.lanes.forEach((l, i) => { if (i !== this.mine && (this.turn + i) % 2 === 0 && !this.unhook(l, w.arms[i], dt * 2)) l.update(dt * 2); }); // half the arms each step keeps headsets smooth
     if ((this.pause -= dt) > 0) return; this.pause = 0.15;
     let busy = this.goal.size; for (let i = 0; i < 4; i++) if (i !== this.mine && !this.goal.has(i) && !this.lanes[i].job && !w.arms[i].holding && this.assign(i)) busy++;
-    if (busy) return;
+    if (busy) { this.stuck = 0; return; }
     if (w.arms.some((a) => a.resting)) return;
+    this.idle();
+  }
+  /** Two arms can hook each other while folding up. One that makes no headway backs off, always in the direction that opens the gap most. */
+  unhook(l, arm, dt) {
+    if (l.escape > 0) {
+      l.escape -= dt; if (l.job) l.job.clock = 0; const w = this.world, gap = (d, k) => w.clearance(arm, w.fk(arm, limit(arm.drive.map((v, i) => v + d[i] * k)))).other; let best = null;
+      if ((l.look = (l.look || 0) - dt) <= 0) { l.look = 0.12; for (const d of DIRS) { const g = gap(d, 3); if (!best || g > best.g) best = { g, d }; } arm.goal = limit(arm.drive.map((v, i) => v + best.d[i] * 15)); if (best.g > 0.03) l.escape = 0; }
+      if (l.escape <= 0) l.from = null; return true;
+    }
+    const folding = arm.resting || ["curl", "turn"].includes(l.job?.steps?.[0]?.name), far = Math.hypot(...arm.goal.map((g, i) => g - arm.q[i])) > 5;
+    if (!folding || !far || !l.from || Math.hypot(...l.from.map((v, i) => v - arm.q[i])) > 4) { l.from = arm.q.slice(); l.stuck = 0; return false; }
+    if ((l.stuck += dt) > 1 + 0.6 * l.lane) { l.stuck = 0; l.look = 0; l.escape = 3; } return false;
+  }
+  /** Release areas whose arm has gone home. */
+  sweep() { for (const [z, i] of this.zones) if (!this.lanes[i].job && !this.world.arms[i].resting) this.zones.delete(z); }
+  /** Every arm is free and there is nothing left to do here: next job. */
+  idle() {
     const done = this.moved > 0; if (done) { this.stats.plans++; this.log({ cmd: this.plan.name, status: "done" }); } this.begin(this.index + 1); this.pause = done ? 2 : 0.3;
   }
   status() { const n = this.goal.size, s = this.stats; return `Autonomous: ${this.plan?.name || ""}, ${n} arm${n === 1 ? "" : "s"} moving, ${s.moved} block${s.moved === 1 ? "" : "s"} moved`; }

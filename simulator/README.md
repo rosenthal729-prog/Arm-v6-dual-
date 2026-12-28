@@ -35,6 +35,14 @@ Talk controls this simulator only. It uses the browser's speech recognition wher
 
 Moving or picking an arm gives it to you while the other three carry on. Press **Autonomous** again to give it back, **Hold** to pause, or **E-stop** to stop all four. Sending motion to a robot is switched off when the mode starts.
 
+## Build mode
+
+**Build an arm** lays out a fifth arm in 18 parts: base plate, 8 joint balls, 6 segment plates, middle plate, top plate and claw. The four arms put it together on a cradle in the middle, in about 80 seconds. A part locks by itself when it is within 6 mm of its place, turned within 15 degrees, and the part before it is in. The base and the middle plate can each go in first, so two arms work at once.
+
+Take any arm to help. In **Command** mode the arms wait and you can build it all yourself. A part that can go in next shows as a glowing outline. Press **Build an arm** again to bring the blocks back.
+
+The orange pick-up tabs and the cradle are proposals. The claw cannot grip a 26 mm plate, so each plate and the claw get an 8 mm tab, which disappears once the part locks. Loose parts stay upright when set down. Screws, tendons and motors are left out. `src/build.js` holds the places, the lock distances and the order.
+
 ## Commands
 
 The page exposes the co-pilot as `window.armSim`:
@@ -43,6 +51,7 @@ The page exposes the co-pilot as `window.armSim`:
 armSim.command({ id: "t1", cmd: "stack", count: 3 });
 armSim.command({ cmd: "place", object: "cube-red", at: { x: 0, z: 0 } });  // metres from the bench centre
 armSim.command({ cmd: "set_mode", mode: "autonomous" });
+armSim.say("build an arm");
 armSim.command({ cmd: "stop_all" });
 armSim.state(); armSim.results(); armSim.pose();
 addEventListener("arm-result", (e) => console.log(e.detail));

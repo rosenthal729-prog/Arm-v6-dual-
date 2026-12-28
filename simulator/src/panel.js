@@ -38,7 +38,7 @@ export class Panel {
         arms("own", (i) => () => `${i + 1} ${m.owner(i)}`, (i) => m.toggle(i), (i) => m.uses(i)),
         [0, 1, 2, 3].map((n) => b(`count${n}`, `${n} arm${n === 1 ? "" : "s"}`, () => m.count(n), () => m.arms().length === n)),
         [b("stack3", "Stack 3", () => a.command({ cmd: "stack", count: 3 })), b("stack4", "Stack 4", () => a.command({ cmd: "stack", count: 4 }))],
-        ...[MODES.slice(0, 2), MODES.slice(2, 4), MODES.slice(4)].map((r) => r.map((k) => b(k, cap(k), () => m.set(k), () => m.mode === k && !m.estop))),
+        ...[MODES.slice(0, 2), MODES.slice(2, 4), MODES.slice(4)].map((r) => [...r.map((k) => b(k, cap(k), () => m.set(k), () => m.mode === k && !m.estop)), ...(r.length === 1 ? [b("build", "Build an arm", () => a.toggleBuild(), () => !!a.world.build)] : [])]),
         [b("join", "Join (wave)", () => m.join()), b("ready", "Home / ready", () => m.ready())], [b("hold", "Hold", () => m.hold(), () => m.held), b("pass", "Pass block", () => m.pass())],
         [b("estop", "E-stop / release", () => m.stop(), null, true)],
       ],
@@ -58,7 +58,7 @@ export class Panel {
       ],
       system: [
         [b("rec", () => (a.recorder.on ? "Pause recording" : "Record motion"), () => a.toggleRecord(), () => a.recorder.on)], [b("jsonl", "Save JSONL", () => a.export("jsonl")), b("csv", "Save CSV", () => a.export("csv"))],
-        [b("reset", "Reset blocks", () => a.reset()), b("follow", "Menu follows", () => change({ follow: !settings.follow }), () => settings.follow)],
+        [b("reset", () => (a.world.build ? "Start over" : "Reset blocks"), () => a.reset()), b("follow", "Menu follows", () => change({ follow: !settings.follow }), () => settings.follow)],
         [b("mute", () => (settings.muted ? "Sound off" : "Sound on"), () => change({ muted: !settings.muted }), () => !settings.muted)], [s("volume", "Volume", () => settings.volume * 100, (v) => change({ volume: v / 100 }), [0, 100, 5], (v) => `${Math.round(v)}%`)],
         [b("talk", () => (x.canTalk() ? (x.listening() ? "Listening…" : "Talk") : "Talk is not available here"), () => x.talk(), () => x.listening())],
         [b("bridge", () => (a.bridge?.open ? "Disconnect robot" : "Connect robot"), () => x.bridge(), () => a.bridge?.open)], [b("robot-stop", "Stop robot", () => a.bridge?.send({ cmd: "stop" }), null, true)],

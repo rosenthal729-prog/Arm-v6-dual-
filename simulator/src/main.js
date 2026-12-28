@@ -104,6 +104,7 @@ $("part-rows").append(...PARTS.map((p) => {
   top.append(el("b", p.name), el("b", money(p.buy * p.price))); b.append(top, el("small", `Buy ${p.buy} at ${money(p.price)}. ${p.count ? `${p.count} in the design, ${p.where}` : `For the ${p.where}`}.`), el("small", `${p.size}${unit}${note}`)); li.append(b, a); return li;
 }));
 $("parts-total").textContent = `${PARTS.length} parts, ${money(total())} for four arms and the computer.`; $("parts-missing").append(...MISSING.map((t) => el("li", t)));
+click("build", () => app.toggleBuild());
 click("under", () => { app.setLayout("bench"); change({ cables: true }); orbit.maxPolarAngle = 2.6; orbit.target.set(0, -0.06, 0); camera.position.set(0.42, -0.02, 0.62); });
 
 const slider = (id, label, range, get, set, show) => {
@@ -133,8 +134,9 @@ function hud() {
   set("mute", settings.muted ? "Sound off" : "Sound on"); set("record", app.recorder.on ? "Pause" : "Record"); set("rec-status", app.recorder.status);
   const s = sections(a.q); set("pose", `Lower ${deg(s[0].bend)} toward ${deg(s[0].dir)}, upper ${deg(s[1].bend)} toward ${deg(s[1].dir)}`);
   if ($("motors").open) { const l = app.load(); set("load", `Hardest pull: ${l.id}, ${l.pull.toFixed(1)} N. The busiest motor is at ${Math.round(l.share * 100)}% of its limit.`); set("turns", l.turns.map((v, i) => `${TENDON.list[i][0]} ${Math.round(v)}°`).join(", ")); }
+  const bd = world.build; $("build").setAttribute("aria-pressed", !!bd); set("reset", bd ? "Start over" : "Reset blocks");
   press("[data-part]", "part", (v) => v === app.part);
-  set("auto-note", !app.auto.on ? "Autonomous runs all four arms without you, one building job after another." : app.auto.mine === null ? "All four arms are working on their own. Move or pick an arm to take it over." : `You have arm ${app.auto.mine + 1}. Press Autonomous to give it back.`);
+  set("auto-note", !app.auto.on && bd ? "Bring a part to its glowing place and it locks by itself. Press Autonomous to let the arms carry on." : app.auto.on && bd && app.auto.mine === null ? "The arms are putting the new arm together. Move or pick an arm to help. Press Build an arm again to bring the blocks back." : !app.auto.on ? "Autonomous runs all four arms without you, one building job after another." : app.auto.mine === null ? "All four arms are working on their own. Move or pick an arm to take it over." : `You have arm ${app.auto.mine + 1}. Press Autonomous to give it back.`);
   if ($("data").open) { $("tendons").innerHTML = tendons(a.q).map((t) => `<div><dt>${t.id}</dt><dd>${t.mm.toFixed(1)}</dd></div>`).join(""); set("json", app.json()); }
 }
 function resize() { if (renderer.xr.isPresenting) return; const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.fov = camera.aspect < 1 ? 52 : 38; camera.updateProjectionMatrix(); }

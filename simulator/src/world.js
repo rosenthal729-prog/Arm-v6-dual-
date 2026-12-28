@@ -55,7 +55,7 @@ export class World {
     this.reset();
   }
   reset() {
-    for (const a of this.arms) a.holding = null;
+    for (const a of this.arms) a.holding = a.placed = null; this.build = null;
     this.objects = START.map(makeObject);
   }
   emit(type, data) { this.events.push({ t: this.time, type, ...data }); if (this.events.length > 200) this.events.shift(); }
@@ -107,6 +107,7 @@ export class World {
     this.time += dt;
     for (const arm of this.arms) this.stepArm(arm, dt);
     for (const o of this.objects) if (o.heldBy === null) this.stepObject(o, dt);
+    this.build?.step(dt);
   }
 
   /** Stop where the arm is now. */
@@ -162,13 +163,14 @@ export class World {
   stepGrip(arm, dt) {
     let goal = arm.gripGoal;
     const opening = goal < arm.grip;
+    if (arm.placed) { const hold = contactGrip(arm.placed); if (goal < hold - 0.06) arm.placed = null; else goal = hold; } // a part just locked: stay closed until told to open
     if (arm.holding) {
       const o = this.object(arm.holding), hold = contactGrip(gripRadius(o));
       if (goal < hold - 0.06) this.release(arm);
       else goal = hold;
-    } else if (!opening) {
+    } else if (!opening && !arm.placed) {
       for (const o of this.objects) {
-        if (o.heldBy !== null || this.graspCheck(arm, o)) continue;
+        if (o.heldBy !== null || (o.locked ?? null) !== null || this.graspCheck(arm, o)) continue;
         const touch = contactGrip(gripRadius(o));
         if (goal < touch) continue;
         goal = touch;
@@ -192,7 +194,7 @@ export class World {
   carry(arm) {
     const o = this.object(arm.holding), { tip, axis } = arm.pose;
     if (!o) { arm.holding = null; return; }
-    o.pos = { x: tip[0] - axis[0] * arm.hold.up, y: Math.max(o.height / 2, tip[1] - axis[1] * arm.hold.up), z: tip[2] - axis[2] * arm.hold.up };
+    o.pos = { x: tip[0] - axis[0] * arm.hold.up, y: Math.max(o.foot ?? o.height / 2, tip[1] - axis[1] * arm.hold.up), z: tip[2] - axis[2] * arm.hold.up };
     o.yaw = wrap(this.clawYaw(arm) + arm.hold.yaw);
   }
 
@@ -210,7 +212,8 @@ export class World {
     return { y, on };
   }
   stepObject(o, dt) {
-    const { y, on } = this.support(o);
+    if ((o.locked ?? null) !== null) return;
+    const { y, on } = o.kind === "part" ? { y: 0, on: null } : this.support(o); // loose parts stand on the table
     if (on) { // centre of mass has to be over the block below, and round tops hold nothing
       const dx = o.pos.x - on.pos.x, dz = o.pos.z - on.pos.z, edge = on.kind === "cube" ? on.size / 2 : on.kind === "peg" ? on.radius : 0;
       if (Math.max(Math.abs(dx), Math.abs(dz)) > edge - 0.0005 && o.pos.y - o.height / 2 < y + 0.0006) {
@@ -219,7 +222,7 @@ export class World {
         return;
       }
     }
-    const rest = y + o.height / 2;
+    const rest = y + (o.foot ?? o.height / 2);
     if (o.pos.y > rest + 1e-6) {
       o.vy -= 9.81 * dt;
       o.pos.y = Math.max(rest, o.pos.y + o.vy * dt);

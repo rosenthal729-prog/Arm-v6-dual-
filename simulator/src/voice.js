@@ -10,6 +10,7 @@ export function parsePhrase(text) {
   if (/\b(single arm|close up|one arm)\b/.test(s)) return { do: "layout", layout: "single" };
   if (/\b(open claw|open hand|open the claw|release)\b/.test(s)) return { do: "claw", value: 0 };
   if (/\b(close claw|close the claw|close hand|make a fist|fist|grip)\b/.test(s)) return { do: "claw", value: 1 };
+  if (/\b(build|assemble)\b/.test(s)) return { do: "build" };
   if (/\breset (blocks|objects)\b/.test(s)) return { do: "reset" };
   if (/\b(reset arm|reset|home|straighten|straight)\b/.test(s)) return { do: "home" };
   if ((m = /\bbend (left|right|forwards?|back|backwards?)\b/.exec(s))) return { do: "nudge", x: { left: -1, right: 1 }[m[1]] || 0, z: m[1].startsWith("forward") ? -1 : m[1].startsWith("back") ? 1 : 0 };
