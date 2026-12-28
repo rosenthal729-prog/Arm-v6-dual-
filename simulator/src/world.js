@@ -1,7 +1,7 @@
 // Bench simulation with no rendering code, so it runs in tests as well as in the headset.
 // Grasping is a contact-geometry test: the object has to be between the fingers, and the fingers
 // have to close onto it. It is not a full friction or rigid-body model.
-import { ARM, ARM_BASES, BENCH, BLOCK, CLAW, DEG } from "./config.js";
+import { ARM, ARM_BASES, BENCH, BLOCK, CLAW, DEG, REST } from "./config.js";
 import { forward, limit, solve } from "./kinematics.js";
 import { TUNE, closeRate, hang, initTension, motorTurn, openRate } from "./tension.js";
 import { clearRadius, contactGrip, fitsClaw, gripRadius } from "./claw.js";
@@ -11,10 +11,10 @@ const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 export const RATE = { bend: 160, wrist: 260 }; // deg/s
 
 const START = [
-  ["cube-red", "cube", 0.116, 0], ["cube-blue", "cube", -0.116, 0],
-  ["cube-gold", "cube", 0, 0.116], ["cube-green", "cube", 0, -0.116],
-  ["cube-cyan", "cube", 0.134, 0.030], ["cube-orange", "cube", -0.134, -0.030],
-  ["peg-steel", "peg", 0.030, -0.134], ["ball-dark", "ball", -0.030, 0.134],
+  ["cube-red", "cube", 0.128, 0], ["cube-blue", "cube", -0.128, 0],
+  ["cube-gold", "cube", 0, 0.128], ["cube-green", "cube", 0, -0.128],
+  ["cube-cyan", "cube", 0.150, 0.034], ["cube-orange", "cube", -0.150, -0.034],
+  ["peg-steel", "peg", 0.034, -0.150], ["ball-dark", "ball", -0.034, 0.150],
 ];
 export const COLORS = {
   "cube-red": 0xd2352c, "cube-blue": 0x2f6fe0, "cube-gold": 0xe0a62e, "cube-green": 0x2fa565,
@@ -47,7 +47,7 @@ export class World {
     }));
     for (const a of this.arms) { // start curled and leaning outward, so the shared centre is clear
       const phi = Math.atan2(-a.base.z, a.base.x), c = Math.cos(phi), s = Math.sin(phi);
-      a.q = [-45 * c, -45 * s, 145 * c, 145 * s]; a.goal = a.q.slice(); a.pose = a.drivePose = this.fk(a, a.q); initTension(a);
+      a.q = [REST[0] * c, REST[0] * s, REST[1] * c, REST[1] * s]; a.goal = a.q.slice(); a.pose = a.drivePose = this.fk(a, a.q); initTension(a);
     }
     this.tune = { ...TUNE };
     this.events = [];

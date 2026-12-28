@@ -61,7 +61,7 @@ export class SoftParts {
         const k = Math.min(1, T / BODY.stall[TENDON.list[i][2]]); if (T < 0.05) this.colors[i].copy(LOOSE); else this.colors[i].copy(EASY).lerp(HARD, Math.max(0, k * 1.25 - 0.25));
       });
       motorAngles(arm.drive).forEach((deg, i) => { // unwinding and winding spools
-        const k = this.motors[i], r = k.radius * 1000; this.m.compose(new V(...k.centre), this.q.setFromAxisAngle(this.up, -k.angle + deg * DEG), new V(r, SERVO.spool, r));
+        const k = this.motors[i], r = k.radius * 1000; this.m.compose(new V(...k.centre), this.q.setFromAxisAngle(this.up, -k.angle + k.sign * deg * DEG), new V(r, SERVO.spool, r));
         this.spools[k.group].setMatrixAt(i % 4, this.m); this.marks.setMatrixAt(i, this.m);
       });
       for (const s of [...this.spools, this.marks]) s.instanceMatrix.needsUpdate = true; this.cords.shape(paths); this.cords.tint(this.colors);

@@ -6,6 +6,7 @@ import { sections } from "./kinematics.js";
 import { clawAngles } from "./claw.js";
 import { COLORS } from "./world.js";
 import { SoftParts, cage } from "./soft.js";
+import { Bay, deskShape } from "./bay.js";
 
 export const FINISHES = {
   "Black and silver": { dark: 0x171a20, light: 0xd5dbe4, ball: 0x3a4048, tip: 0x35b8c9, tube: 0x30353d },
@@ -148,11 +149,12 @@ export class BenchView {
   constructor(world, rig) {
     this.world = world; this.group = new THREE.Group(); this.showTube = true;
     const std = (c, r = 0.8, m = 0.1) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(BENCH.radius, BENCH.radius, 0.012, 64), std(0x2d333d)); top.position.y = -0.006; this.top = top.material;
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(BENCH.radius, 0.0015, 8, 96), std(0x7e8794, 0.4, 0.7)); rim.rotation.x = Math.PI / 2;
+    const top = new THREE.Mesh(deskShape(), std(0x2d333d)); this.top = top.material;
+    const edge = BENCH.half - BENCH.corner, loop = []; for (let i = 0; i < 4; i++) for (let k = 0; k <= 8; k++) { const a = (i + k / 8) * Math.PI / 2, f = (i + 0.5) * Math.PI / 2; loop.push(new THREE.Vector3(edge * Math.sign(Math.cos(f)) + BENCH.corner * Math.cos(a), 0, edge * Math.sign(Math.sin(f)) + BENCH.corner * Math.sin(a))); }
+    const rim = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(loop, true, "catmullrom", 0), 200, 0.0015, 6, true), std(0x7e8794, 0.4, 0.7)); this.bay = new Bay(world);
     const mat = new THREE.Mesh(new THREE.CircleGeometry(0.03, 48), std(0x8f99a5, 0.95, 0)); mat.rotation.x = -Math.PI / 2; mat.position.y = 0.0003;
     const cross = new THREE.Mesh(new THREE.RingGeometry(0.0105, 0.0115, 4, 1, Math.PI / 4), std(0x35b8c9, 0.9, 0)); cross.rotation.x = -Math.PI / 2; cross.position.y = 0.0006;
-    this.group.add(top, rim, mat, cross);
+    this.group.add(top, rim, mat, cross, this.bay.group);
     this.rings = []; this.stands = []; this.solo = null;
     this.arms = world.arms.map((a) => {
       const ped = new THREE.Group(), body = std(0x474f5b, 0.6, 0.3), solid = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, BENCH.pedestal, 32).translate(0, BENCH.pedestal / 2, 0), body), open = cage(BENCH.pedestal, body);
@@ -165,7 +167,7 @@ export class BenchView {
   }
   setXray(on) { this.xray = on; this.arms.forEach((a) => a.setXray(on)); }
   /** Tendons, motors and bands. The tube and the table top turn see-through so they show. */
-  setCables(on) { this.cables = on; mats.tube.transparent = on; mats.tube.opacity = on ? 0.2 : 1; mats.tube.depthWrite = !on; mats.tube.needsUpdate = true; Object.assign(this.top, { transparent: on, opacity: on ? 0.55 : 1, depthWrite: !on, needsUpdate: true }); for (const s of this.stands) { s.children[0].visible = !on; s.children[1].visible = on; } }
+  setCables(on) { this.cables = on; this.bay.setOpen(on); mats.tube.transparent = on; mats.tube.opacity = on ? 0.2 : 1; mats.tube.depthWrite = !on; mats.tube.needsUpdate = true; Object.assign(this.top, { transparent: on, opacity: on ? 0.55 : 1, depthWrite: !on, needsUpdate: true }); for (const s of this.stands) { s.children[0].visible = !on; s.children[1].visible = on; } }
   /** Show only one arm, or all four with null. */
   setSolo(index) { this.solo = index; this.arms.forEach((a, i) => { a.group.visible = this.stands[i].visible = index === null || i === index; }); }
   sync() {
@@ -180,6 +182,7 @@ export class BenchView {
     return new THREE.Quaternion().setFromRotationMatrix(m).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), arm.wrist * DEG));
   }
   update(active) {
+    this.bay.update(this.world.time);
     if (this.cables !== !!(this.world.tune.cables ?? true)) this.setCables(!!(this.world.tune.cables ?? true));
     this.world.arms.forEach((a, i) => { this.arms[i].update(a, this.showTube, this.cables); this.rings[i].visible = i === active; this.rings[i].material.color.setHex(a.blocked ? 0xe5762a : 0x35b8c9); });
     for (const o of this.world.objects) {

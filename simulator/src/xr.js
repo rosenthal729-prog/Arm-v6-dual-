@@ -16,7 +16,7 @@ export class XRControl {
     });
     scene.add(this.panel.mesh);
     // Pinch or trigger on this bar at the front of the table and move up or down to set its height.
-    this.bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.07, 4, 12), new THREE.MeshStandardMaterial({ color: 0x8f99a5, roughness: 0.4 })); this.bar.rotation.z = Math.PI / 2; this.bar.position.set(0, 0.004, BENCH.radius + 0.02); this.bar.visible = false; bench.group.add(this.bar);
+    this.bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.07, 4, 12), new THREE.MeshStandardMaterial({ color: 0x8f99a5, roughness: 0.4 })); this.bar.rotation.z = Math.PI / 2; this.bar.position.set(0, 0.004, BENCH.half + 0.02); this.bar.visible = false; bench.group.add(this.bar);
     const beam = new THREE.BufferGeometry().setFromPoints([new V3(), new V3(0, 0, -1)]);
     this.inputs = [0, 1].map((i) => {
       const ctrl = renderer.xr.getController(i), hand = renderer.xr.getHand(i), grip = renderer.xr.getControllerGrip(i);
@@ -127,7 +127,7 @@ export class XRControl {
   driveArm(n, j, dt) {
     const a = this.app, arm = a.arm; if (j) { this.spread = spreadMm(j); a.hand = { side: n.source.handedness, spread: this.spread, joints: Object.fromEntries(Object.entries(j).map(([k, p]) => { const q = n.hand.joints[k].quaternion; return [k, { x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w }]; })) }; }
     if (j && isPointing(j)) { this.pointAtArm(j, dt); return false; }
-    this.point = null; if (n.onPanel || n.poking) return false;
+    this.point = null; if (n.onPanel || n.poking || a.handsOff) return false; // point at an arm to take it from autonomous mode
     let p; const q = this.q, first = !this.drive.anchor;
     if (j) { p = j.wrist.clone(); q.copy(n.hand.joints.wrist.quaternion); }
     else {
@@ -156,7 +156,7 @@ export class XRControl {
     const a = j["index-finger-phalanx-proximal"], b = j["index-finger-tip"]; if (!a) return;
     const o = this.bench.group.worldToLocal(b.clone()), d = o.clone().sub(this.bench.group.worldToLocal(a.clone())).normalize(); let best = -1, near = 0.05;
     this.world.arms.forEach((arm) => { const c = new V3(arm.base.x, arm.base.y + 0.06, arm.base.z).sub(o), t = c.dot(d); if (t < 0) return; const m = c.sub(d.clone().multiplyScalar(t)).length(); if (m < near) { near = m; best = arm.index; } });
-    if (best < 0 || best === this.app.active) { this.point = null; return; }
+    if (best < 0 || (best === this.app.active && !this.app.handsOff)) { this.point = null; return; }
     if (this.point?.arm !== best) this.point = { arm: best, t: 0 };
     if ((this.point.t += dt) > 0.5) { this.app.setActive(best); this.point = null; }
   }

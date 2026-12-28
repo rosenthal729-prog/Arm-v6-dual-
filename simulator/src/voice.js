@@ -13,7 +13,7 @@ export function parsePhrase(text) {
   if (/\breset (blocks|objects)\b/.test(s)) return { do: "reset" };
   if (/\b(reset arm|reset|home|straighten|straight)\b/.test(s)) return { do: "home" };
   if ((m = /\bbend (left|right|forwards?|back|backwards?)\b/.exec(s))) return { do: "nudge", x: { left: -1, right: 1 }[m[1]] || 0, z: m[1].startsWith("forward") ? -1 : m[1].startsWith("back") ? 1 : 0 };
-  if ((m = /\b(command|assist|mirror|collaborate)\b/.exec(s))) return { do: "mode", mode: m[1] };
+  if ((m = /\b(command|assist|mirror|collaborate|autonomous)\b/.exec(s))) return { do: "mode", mode: m[1] };
   if ((m = /\barm (one|two|three|four|[1-4])\b/.exec(s))) return { do: "arm", arm: n(m[1]) - 1 };
   return null;
 }

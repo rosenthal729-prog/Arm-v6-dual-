@@ -12,6 +12,7 @@ import { Bridge } from "./bridge.js";
 import { settings, change, RANGE } from "./settings.js";
 import { SECTION_MAX, TENDON } from "./config.js";
 import { poseCommand, sections, tendons } from "./kinematics.js";
+import { MISSING, PARTS, total } from "./parts.js";
 import "./style.css";
 
 const $ = (id) => document.getElementById(id), all = (s) => document.querySelectorAll(s);
@@ -95,6 +96,16 @@ click("record", () => app.toggleRecord()); click("jsonl", () => app.export("json
 click("mute", () => change({ muted: !settings.muted })); click("copy", () => navigator.clipboard?.writeText(app.json()).then(() => app.say("Copied")).catch(() => app.say("Copy was blocked")));
 $("demo").onchange = (e) => app.setDemo(e.target.checked); $("xray").onchange = (e) => app.setXray(e.target.checked); $("tube").onchange = (e) => (bench.showTube = e.target.checked); $("cables").onchange = (e) => change({ cables: e.target.checked }); $("tilt").onchange = (e) => change({ tilt: e.target.checked }); $("read").onchange = (e) => change({ readAloud: e.target.checked }); $("finish").onchange = (e) => setFinish(e.target.value);
 
+// Parts list
+const money = (v) => `$${v.toFixed(2)}`, el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text, ...props });
+$("part-rows").append(...PARTS.map((p) => {
+  const li = el("li", ""), b = el("button", "", { onclick: () => app.showPart(p.id) }), top = el("span", ""), a = el("a", "Shop page", { href: p.link, target: "_blank", rel: "noopener" }); b.dataset.part = p.id;
+  const unit = /^[\d. x]+$/.test(p.size) ? " mm" : "", note = p.note === "est" ? ", size is an estimate" : p.note ? `, ${p.note}` : "";
+  top.append(el("b", p.name), el("b", money(p.buy * p.price))); b.append(top, el("small", `Buy ${p.buy} at ${money(p.price)}. ${p.count ? `${p.count} in the design, ${p.where}` : `For the ${p.where}`}.`), el("small", `${p.size}${unit}${note}`)); li.append(b, a); return li;
+}));
+$("parts-total").textContent = `${PARTS.length} parts, ${money(total())} for four arms and the computer.`; $("parts-missing").append(...MISSING.map((t) => el("li", t)));
+click("under", () => { app.setLayout("bench"); change({ cables: true }); orbit.maxPolarAngle = 2.6; orbit.target.set(0, -0.06, 0); camera.position.set(0.42, -0.02, 0.62); });
+
 const slider = (id, label, range, get, set, show) => {
   const l = document.createElement("label"), s = document.createElement("span"), v = document.createElement("b"), i = document.createElement("input"); l.className = "slider"; s.textContent = label; s.append(v); i.type = "range"; i.id = id; [i.min, i.max, i.step] = range; i.oninput = () => { set(+i.value); v.textContent = show(+i.value); }; l.append(s, i);
   return { el: l, sync() { const x = get(); if (document.activeElement !== i || !i.matches(":active")) i.value = x; const t = show(x); if (v.textContent !== t) v.textContent = t; } };
@@ -122,6 +133,8 @@ function hud() {
   set("mute", settings.muted ? "Sound off" : "Sound on"); set("record", app.recorder.on ? "Pause" : "Record"); set("rec-status", app.recorder.status);
   const s = sections(a.q); set("pose", `Lower ${deg(s[0].bend)} toward ${deg(s[0].dir)}, upper ${deg(s[1].bend)} toward ${deg(s[1].dir)}`);
   if ($("motors").open) { const l = app.load(); set("load", `Hardest pull: ${l.id}, ${l.pull.toFixed(1)} N. The busiest motor is at ${Math.round(l.share * 100)}% of its limit.`); set("turns", l.turns.map((v, i) => `${TENDON.list[i][0]} ${Math.round(v)}°`).join(", ")); }
+  press("[data-part]", "part", (v) => v === app.part);
+  set("auto-note", !app.auto.on ? "Autonomous runs all four arms without you, one building job after another." : app.auto.mine === null ? "All four arms are working on their own. Move or pick an arm to take it over." : `You have arm ${app.auto.mine + 1}. Press Autonomous to give it back.`);
   if ($("data").open) { $("tendons").innerHTML = tendons(a.q).map((t) => `<div><dt>${t.id}</dt><dd>${t.mm.toFixed(1)}</dd></div>`).join(""); set("json", app.json()); }
 }
 function resize() { if (renderer.xr.isPresenting) return; const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.fov = camera.aspect < 1 ? 52 : 38; camera.updateProjectionMatrix(); }
@@ -141,7 +154,7 @@ try {
     if ((slow += dt) > 0.12 && !renderer.xr.isPresenting) { slow = 0; hud(); }
     if (!renderer.xr.isPresenting) orbit.update(); renderer.render(scene, camera);
   });
-  if (new URLSearchParams(location.search).has("debug")) window.__test = { world, copilot, app, renderer, xr, bench, camera, settings };
+  if (new URLSearchParams(location.search).has("debug")) window.__test = { orbit, world, copilot, app, renderer, xr, bench, camera, settings };
 } catch (e) { if ($("loading")) $("loading").textContent = `The arm model did not load. Reload the page to try again. (${e.message})`; throw e; }
 
 async function offer(id, mode) {

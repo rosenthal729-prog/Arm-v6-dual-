@@ -1,11 +1,13 @@
 // Every action a control can trigger. The page, the keyboard, the headset menu and voice all use these.
 import { Modes, presetPose, demoPose } from "./modes.js";
 import { Recorder, download, toCsv, toJsonl } from "./telemetry.js";
+import { Autonomy } from "./auto.js";
 import { settings, change, resetTuning } from "./settings.js";
 import { poseCommand, tendons } from "./kinematics.js";
 import { SECTION_MAX, TENDON } from "./config.js";
 import { BODY, motorAngles } from "./tension.js";
 import { clawAngles } from "./claw.js";
+import { PARTS } from "./parts.js";
 import { parsePhrase } from "./voice.js";
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
@@ -14,6 +16,9 @@ export class App {
     Object.assign(this, { world, copilot, sound }); this.active = 0; this.message = ""; this.until = 0; this.gesture = null; this.demo = false; this.layout = "bench"; this.touched = 0; this.clock = 0;
     world.tune = settings; // motor speed, preload and band come straight from the sliders
     this.modes = new Modes(world, copilot, { activeArm: () => this.active, say: (t) => this.say(t) });
+    this.auto = new Autonomy(world, { say: (t) => this.say(t), log: (r) => this.onAuto?.(r) });
+    this.modes.onMode = (m, was) => { if (m === "autonomous") { if (this.auto.on) return this.auto.giveBack(); this.setDemo(false); if (this.layout === "single") this.setLayout("bench"); if (this.bridge) this.bridge.stream = false; this.auto.start(); } else if (this.auto.on) { this.auto.stop(); for (const a of this.modes.arms()) this.copilot.goHome(a); } };
+    this.modes.onStop = () => this.auto.stop({ open: true });
     this.recorder = new Recorder(() => this.sample()); this.bridge = null; this.heard = []; this.view = null; this.seen = 0; this.last = world.arms.map((a) => [...a.q, a.grip]);
   }
   get arm() { return this.world.arms[this.active]; }
@@ -22,19 +27,23 @@ export class App {
     if (performance.now() < this.until) return this.message;
     const a = this.arm, j = this.copilot.job;
     if (this.modes.estop) return "E-stop is on. Pick a co-pilot mode to clear it.";
+    if (this.auto.on) return this.modes.held ? "Autonomous mode is paused" : this.auto.status();
     if (a.blocked) return `Arm ${this.active + 1} stopped by the ${a.blocked}`;
     if (j) return `Co-pilot: ${j.arm ? `arm ${j.arm.index + 1}, ${j.steps?.[0]?.name || "planning"}` : "planning"}`;
     return a.holding ? `Arm ${this.active + 1} is holding ${a.holding}` : `You control arm ${this.active + 1}`;
   }
 
   /** A direct control (slider, preset) wins until the tracked hand moves again. */
-  manual() { this.touched++; this.setDemo(false); }
+  manual() { this.takeOver(); this.touched++; this.setDemo(false); }
+  /** In autonomous mode, the first direct control gives you the selected arm. */
+  takeOver(i = this.active) { if (this.auto.on && (this.auto.mine === null || i !== this.active)) this.auto.takeOver(i); }
+  get handsOff() { return this.auto.on && this.auto.mine === null; }
   setActive(i) {
-    if (!(i >= 0 && i < 4)) return; const old = this.arm; this.world.halt(old);
+    if (!(i >= 0 && i < 4)) return; if (this.auto.on) { const old = this.auto.mine; if (old !== null && old !== i) this.auto.giveBack(); this.auto.takeOver(i); } const old = this.arm; this.world.halt(old);
     this.active = i; const a = this.arm; a.resting = false; this.world.halt(a); this.gesture = null; this.touched++;
     if (this.layout === "single") this.setLayout("single"); this.recorder.capture("arm_switch"); this.say(`Arm ${i + 1} is yours`);
   }
-  driveTo(p, axis = [0, -1, 0]) { this.setDemo(false); this.world.aim(this.active, p, { axis, weight: 1 }); }
+  driveTo(p, axis = [0, -1, 0]) { this.takeOver(); this.setDemo(false); this.world.aim(this.active, p, { axis, weight: 1 }); }
   nudge(x, y, z, step = 0.004) { const t = this.arm.drivePose.tip; this.touched++; this.driveTo({ x: t[0] + x * step, y: t[1] + y * step, z: t[2] + z * step }); }
   setGrip(v) { this.arm.gripGoal = Math.min(settings.maxClamp / 100, Math.max(0, v)); }
   setClaw(v) { this.gesture = null; this.manual(); this.setGrip(v); }
@@ -49,13 +58,16 @@ export class App {
     this.say(this.gesture === "pinch" ? "Pinch and twist: the claw keeps its grip while it turns" : this.gesture ? `Claw ${g === "open" ? "open" : "closed"}` : "Gesture off");
   }
   preset(name) { const p = presetPose(name, this.arm); if (!p) return; this.manual(); this.gesture = null; if (p.q) this.arm.goal = p.q; if (p.grip !== undefined) this.setGrip(p.grip); if (p.wrist !== undefined) this.arm.wristGoal = p.wrist; }
-  setDemo(on) { if (this.demo === on) return; this.demo = on; if (on) { this.copilot.stop("demo"); this.clock = 0; } else for (const a of this.world.arms) { this.world.halt(a); if (!a.holding) a.gripGoal = 0; if (a !== this.arm) this.copilot.goHome(a); } }
+  /** Light up one kind of part. Pass the same part again to turn it off. */
+  showPart(id) { const p = PARTS.find((k) => k.id === id); if (!p || !this.view) return; const on = this.view.bay.show(id); if (on) change({ cables: true }); this.say(on ? `${p.name}: ${p.where}` : "Highlight off"); }
+  get part() { return this.view?.bay.on || null; }
+  setDemo(on) { if (this.demo === on) return; if (on && this.auto.on) this.modes.set("command"); this.demo = on; if (on) { this.copilot.stop("demo"); this.clock = 0; } else for (const a of this.world.arms) { this.world.halt(a); if (!a.holding) a.gripGoal = 0; if (a !== this.arm) this.copilot.goHome(a); } }
   setLayout(l) {
     this.layout = l; this.world.solo = l === "single"; if (l === "single") { this.copilot.stop("single-arm view"); for (const a of this.world.arms) a.resting = false; }
     this.view?.setSolo(l === "single" ? this.active : null); this.onLayout?.(l);
   }
   setXray(on) { this.view?.setXray(on); }
-  reset() { this.copilot.stop("reset"); this.modes.passing = null; this.world.reset(); this.say("Blocks reset"); }
+  reset() { const auto = this.auto.on; if (auto) this.auto.stop(); this.copilot.stop("reset"); this.modes.passing = null; this.world.reset(); if (auto) this.auto.start(); this.say("Blocks reset"); }
   command(c) {
     if (c?.cmd === "stop_all") { this.modes.stop(); return { id: c.id, status: "done" }; }
     if (c?.cmd === "hold") { this.modes.hold(); return { id: c.id, status: "done" }; }
@@ -65,6 +77,7 @@ export class App {
     if (c?.cmd === "set_settings") { change(c.settings || {}); return { id: c.id, status: "done", settings: { ...settings } }; }
     if (this.modes.estop && c?.cmd !== "status") { this.say("E-stop is on. Pick a co-pilot mode to clear it."); return { id: c?.id, status: "failed", reason: "estop" }; }
     if (this.layout === "single" && ["stack", "place", "pass"].includes(c?.cmd)) this.setLayout("bench");
+    if (this.auto.on && c?.cmd !== "status") this.modes.set("command");
     this.setDemo(false); this.modes.held = false; this.modes.wave = null; const r = this.copilot.command(c || {}); if (r.status === "failed" && r.reason) this.say(r.reason); return r;
   }
   phrase(text) {
@@ -99,6 +112,7 @@ export class App {
   step(dt) {
     this.clock += dt;
     if (this.demo) for (const a of this.world.arms) { if (this.layout === "single" && a !== this.arm) continue; a.resting = false; const p = demoPose(a, this.clock); a.goal = p.q; a.gripGoal = a.holding ? a.gripGoal : p.grip; a.wristGoal = p.wrist; }
+    else if (this.auto.on) { if (!this.modes.held) this.auto.update(dt); else for (const a of this.world.arms) if (a.index !== this.auto.mine) this.world.halt(a); }
     else if (this.layout !== "single") { this.modes.update(dt); this.copilot.update(dt); }
     this.world.step(dt);
     const max = settings.maxClamp / 100; if (this.arm.gripGoal > max) this.arm.gripGoal = max;

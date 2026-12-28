@@ -5,8 +5,8 @@
 <title>Arm v3 simulator</title>
 <meta name="claude:search" content="A 3D simulator of four tendon-driven robot arms with three-finger claws on a round bench. Drag a claw to move it, open and close the grip, and let a co-pilot stack small coloured blocks. Works on desktop and phone, and in a VR headset where WebXR is available.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 14h8M8 14V9l3-4M11 5l-1-3M11 5l3-1' stroke='%2335b8c9' stroke-width='2' fill='none' stroke-linecap='round'/></svg>">
-  <script type="module" crossorigin src="./assets/index-s9KMHaD7.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DYVR3CdS.css">
+  <script type="module" crossorigin src="./assets/index-yJozOOAz.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dia4PtjI.css">
 </head>
 <body>
 <main id="stage"><canvas id="view" aria-label="3D view of four robot arms on a bench"></canvas><p id="status" role="status"></p><p id="loading">Loading the arm…</p></main>
@@ -21,6 +21,7 @@
   <section><h2>Co-pilot</h2>
     <div class="row"><button id="stack3">Stack 3</button><button id="stack4">Stack 4</button></div>
     <div class="row two"><button data-mode="command">Command</button><button data-mode="assist">Assist</button><button data-mode="mirror">Mirror</button><button data-mode="collaborate">Collaborate</button></div>
+    <div class="row"><button data-mode="autonomous" id="autonomous">Autonomous</button></div><p id="auto-note" class="soft gap"></p>
     <div class="row"><button data-own="0" class="own" aria-label="Co-pilot uses arm 1"><span>Arm 1</span><small></small></button><button data-own="1" class="own" aria-label="Co-pilot uses arm 2"><span>Arm 2</span><small></small></button><button data-own="2" class="own" aria-label="Co-pilot uses arm 3"><span>Arm 3</span><small></small></button><button data-own="3" class="own" aria-label="Co-pilot uses arm 4"><span>Arm 4</span><small></small></button></div>
     <div class="row" role="group" aria-label="Number of co-pilot arms"><button data-count="0">None</button><button data-count="1">1</button><button data-count="2">2</button><button data-count="3">3</button></div>
     <div class="row two"><button id="join">Join (wave)</button><button id="ready">Home / ready</button><button id="hold">Hold</button><button id="pass">Pass block</button></div>
@@ -31,7 +32,10 @@
     <div class="checks"><label class="check"><input id="demo" type="checkbox">Demo</label><label class="check"><input id="xray" type="checkbox">Collar x-ray</label><label class="check"><input id="tube" type="checkbox" checked>Arm tube</label></div>
     <div id="section-sliders"></div></details>
   <details id="motors" open><summary>Motors and tendons</summary><label class="check"><input id="cables" type="checkbox">Show them</label>
-    <div id="motor-sliders"></div><p id="load" class="soft gap"></p><p class="soft gap">Spool turn: <span id="turns"></span></p><p class="soft gap">Eight motors per arm sit under the table and wind the tendons. Tendons turn orange as they pull harder.</p></details>
+    <div id="motor-sliders"></div><p id="load" class="soft gap"></p><p class="soft gap">Spool turn: <span id="turns"></span></p><p class="soft gap">Eight motors per arm sit in three tiers under the table and wind the tendons. Tendons turn orange as they pull harder.</p></details>
+  <details id="parts"><summary>Parts list</summary><div class="row"><button id="under">Look under the desk</button></div><p id="parts-total" class="gap"></p>
+    <p class="soft gap">Tap a part to light it up. Prices are the team's from December 17 to 19, before shipping and tax.</p><ul id="part-rows"></ul>
+    <h2 class="gap">Not on the team's list yet</h2><ul id="parts-missing"></ul></details>
   <details><summary>Claw tuning</summary><div id="tune-sliders"></div>
     <label class="check"><input id="tilt" type="checkbox">Claw follows hand tilt</label>
     <div class="row two"><button id="cal-open">Set open hand</button><button id="cal-closed">Set closed hand</button><button id="recal">Set table height</button><button id="floor">Reset floor</button></div><div class="row"><button id="tune-reset">Reset tuning</button></div></details>

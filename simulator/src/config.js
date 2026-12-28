@@ -34,9 +34,10 @@ export const CLAW = Object.freeze({
 });
 
 export const BENCH = Object.freeze({
-  pedestal: 0.07,            // raises the arm base so 4+4 sections can point straight down
-  armOffset: 0.0566,         // arms sit 80 mm from the shared centre
-  radius: 0.24,
+  pedestal: 0.085,           // raises the arm base so 4+4 sections can point straight down
+  armOffset: 0.0679,         // arms sit 96 mm from the shared centre, 136 mm from their neighbours
+  radius: 0.24,              // working area
+  half: 0.255, corner: 0.045, // square desk top, and the tray under it
 });
 export const ARM_BASES = [
   [BENCH.armOffset, BENCH.armOffset],
@@ -45,4 +46,5 @@ export const ARM_BASES = [
   [BENCH.armOffset, -BENCH.armOffset],
 ].map(([x, z]) => Object.freeze({ x, y: BENCH.pedestal, z }));
 
+export const REST = Object.freeze([-15, 140]); // waiting pose: elbow over the arm's own base, so the centre stays clear
 export const BLOCK = 0.012;  // 12 mm cube: about 1.5 mm clearance per side in the open claw

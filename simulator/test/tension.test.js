@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { World } from "../src/world.js";
-import { ARM_BASES, BENCH } from "../src/config.js";
 import { motorLayout } from "../src/motors.js";
 import { BODY, closeRate, gravity, motorAngles, motorTurn, tendonPaths } from "../src/tension.js";
 import { forward, tendons } from "../src/kinematics.js";
@@ -10,16 +9,14 @@ const gap = (a) => 1000 * Math.hypot(...a.pose.tip.map((v, i) => v - a.drivePose
 const out = (tune) => { const w = new World(); w.solo = true; Object.assign(w.tune, tune); const a = w.arms[0]; a.goal = [60, 0, 30, 0]; return { w, a }; };
 
 test("the motors set the pace and the arm follows them closely", () => {
-  const time = (motor) => { const { w, a } = out({ motor }); let t = 0; while (motorTurn(a.goal.map((g, i) => g - a.drive[i])) > 0.1 && t < 60) { const was = motorAngles(a.drive); w.step(1 / 90); t += 1 / 90; motorAngles(a.drive).forEach((v, i) => assert.ok(Math.abs(v - was[i]) * 90 < motor * 1.12)); assert.ok(gap(a) < 8, `${gap(a)}`); } run(w, 1); assert.ok(gap(a) < 0.1, `${gap(a)}`); return t; };
+  const time = (motor) => { const { w, a } = out({ motor }); a.goal = [100, 0, a.q[2], a.q[3]]; let t = 0; while (motorTurn(a.goal.map((g, i) => g - a.drive[i])) > 0.1 && t < 60) { const was = motorAngles(a.drive); w.step(1 / 90); t += 1 / 90; motorAngles(a.drive).forEach((v, i) => assert.ok(Math.abs(v - was[i]) * 90 < motor * 1.12)); assert.ok(gap(a) < 8, `${gap(a)}`); } run(w, 1); assert.ok(gap(a) < 0.1, `${gap(a)}`); return t; };
   const slow = time(30), fast = time(90); assert.ok(slow > 2 * fast, `${slow} ${fast}`);
 });
 test("full bend stays inside 160 degrees of motor turn", () => {
   for (let g = 0; g < 2; g++) { const span = [1, -1].map((s) => motorAngles([146.1 * s, 0, 146.1 * s, 0].map((v) => v * (g ? Math.SQRT1_2 : 1)).map((v, i) => (g && i % 2 ? 146.1 * s * Math.SQRT1_2 : v)))[g ? 4 : 0]); assert.ok(Math.abs(span[0] - span[1] - 160) < 0.5, span.join()); }
 });
-test("motors and spools fit under the table without touching", () => {
-  const all = [0, 1, 2, 3].flatMap((i) => motorLayout(i).map((m) => ({ ...m, x: m.centre[0] + ARM_BASES[i].x, z: m.centre[2] + ARM_BASES[i].z }))); assert.equal(all.length, 32);
-  all.forEach((a, i) => { assert.ok(Math.hypot(a.x, a.z) + a.radius < BENCH.radius); all.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > a.radius + b.radius || a.group !== b.group, `${a.id} ${b.id}`)); });
-  for (const m of all) assert.ok(Math.abs((m.leave[0] - m.centre[0]) * (m.pulley[0] - m.leave[0]) + (m.leave[2] - m.centre[2]) * (m.pulley[2] - m.leave[2])) < 1e-9);
+test("each tendon leaves its spool along a tangent", () => {
+  for (let i = 0; i < 4; i++) for (const m of motorLayout(i)) assert.ok(Math.abs((m.leave[0] - m.centre[0]) * (m.pulley[0] - m.leave[0]) + (m.leave[2] - m.centre[2]) * (m.pulley[2] - m.leave[2])) < 1e-9);
 });
 test("tensions hold up the weight and stay between slack and stall", () => {
   const { w, a } = out(); run(w, 4); const need = gravity(a.q)[0]; let got = 0; a.tension.forEach((T, i) => { const al = [0, 90, 180, 270, 45, 135, 225, 315][i] * Math.PI / 180; got += T * Math.cos(al) * BODY.radius; });

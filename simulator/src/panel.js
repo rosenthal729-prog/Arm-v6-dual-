@@ -1,14 +1,15 @@
-// The floating headset menu: a chip that opens into five tabs, drawn on a canvas.
+// The floating headset menu: a chip that opens into six tabs, drawn on a canvas.
 import * as THREE from "three";
 import { settings, change, RANGE } from "./settings.js";
 import { SECTION_MAX, TENDON } from "./config.js";
+import { PARTS, total } from "./parts.js";
 import { MODES } from "./modes.js";
 
 export const SIZE = { w: 0.34, h: 0.46, px: 740, py: 1001 };
 const M = 24, GAP = 10, ROW = 66, HEAD = 92, cap = (s) => s[0].toUpperCase() + s.slice(1);
 export class Panel {
   constructor(app, extra) {
-    this.app = app; this.x = extra; this.tab = "tuning"; this.open = true; this.hover = null; this.last = ""; this.pressed = 0;
+    this.app = app; this.x = extra; this.tab = "tuning"; this.open = true; this.hover = null; this.last = ""; this.pressed = 0; this.page = 0;
     this.canvas = document.createElement("canvas"); this.canvas.width = SIZE.px; this.canvas.height = SIZE.py;
     this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(SIZE.w, SIZE.h), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true })); this.mesh.visible = false;
@@ -20,7 +21,12 @@ export class Panel {
     const sec = (i, label) => s(`s${i}`, label, () => a.arm.q[i], (v) => a.setSection(i, v), [-SECTION_MAX[0], SECTION_MAX[0], 1], (v) => `${Math.round(v)}°`);
     const info = (label) => ({ id: "info", label, info: true, run() {} });
     const arms = (id, label, run, on) => [0, 1, 2, 3].map((i) => b(`${id}${i}`, label(i), () => run(i), () => on(i)));
+    const PER = 8, pages = Math.ceil(PARTS.length / PER), part = (i) => PARTS[this.page * PER + i];
     return {
+      parts: [
+        ...Array.from({ length: PER }, (_, i) => [b(`part${i}`, () => { const p = part(i); return p ? `${p.count ? `${p.count} x ` : ""}${p.name}` : ""; }, () => part(i) && a.showPart(part(i).id), () => !!part(i) && a.part === part(i).id)]),
+        [b("prev", "Back", () => { this.page = (this.page + pages - 1) % pages; }), info(() => `${this.page + 1} of ${pages}, $${total().toFixed(0)}`), b("next", "More", () => { this.page = (this.page + 1) % pages; })],
+      ],
       tuning: [
         [tune("motionScale", "Movement", (v) => `${v.toFixed(2)}x`)], [tune("sensitivity", "Claw sensitivity", (v) => `${v.toFixed(2)}x`)], [tune("damping", "Smoothing", (v) => v.toFixed(2))], [tune("maxClamp", "Max clamp", (v) => `${v}%`)],
         [tune("closed", "Closed distance", (v) => `${v} mm`)], [tune("open", "Open distance", (v) => `${v} mm`)], [tune("height", "Table height", (v) => `${v.toFixed(2)} m`)],
@@ -32,7 +38,7 @@ export class Panel {
         arms("own", (i) => () => `${i + 1} ${m.owner(i)}`, (i) => m.toggle(i), (i) => m.uses(i)),
         [0, 1, 2, 3].map((n) => b(`count${n}`, `${n} arm${n === 1 ? "" : "s"}`, () => m.count(n), () => m.arms().length === n)),
         [b("stack3", "Stack 3", () => a.command({ cmd: "stack", count: 3 })), b("stack4", "Stack 4", () => a.command({ cmd: "stack", count: 4 }))],
-        ...[MODES.slice(0, 2), MODES.slice(2)].map((r) => r.map((k) => b(k, cap(k), () => m.set(k), () => m.mode === k && !m.estop))),
+        ...[MODES.slice(0, 2), MODES.slice(2, 4), MODES.slice(4)].map((r) => r.map((k) => b(k, cap(k), () => m.set(k), () => m.mode === k && !m.estop))),
         [b("join", "Join (wave)", () => m.join()), b("ready", "Home / ready", () => m.ready())], [b("hold", "Hold", () => m.hold(), () => m.held), b("pass", "Pass block", () => m.pass())],
         [b("estop", "E-stop / release", () => m.stop(), null, true)],
       ],
@@ -64,7 +70,7 @@ export class Panel {
     const W = SIZE.px - 2 * M, place = (list, y, h = ROW) => { const w = (W - GAP * (list.length - 1)) / list.length; list.forEach((c, i) => (c.rect = [M + i * (w + GAP), y, w, h])); return list; };
     this.tabs = {}; const rows = this.rows();
     this.chip = { id: "chip", label: () => (this.open ? "Close" : "Menu"), run: () => { this.open = !this.open; }, rect: [SIZE.px - M - 130, 16, 130, 60] };
-    const tabs = place(["tuning", "copilot", "manual", "motors", "system"].map((t) => ({ id: `tab-${t}`, label: t === "copilot" ? "Co-pilot" : cap(t), run: () => { this.tab = t; }, on: () => this.tab === t })), HEAD + 6, 58);
+    const tabs = place(["tuning", "copilot", "manual", "motors", "parts", "system"].map((t) => ({ id: `tab-${t}`, label: t === "copilot" ? "Co-pilot" : cap(t), run: () => { this.tab = t; }, on: () => this.tab === t })), HEAD + 6, 58);
     for (const t in rows) { let y = HEAD + 80; this.tabs[t] = [this.chip, ...tabs, ...rows[t].flatMap((r) => { const p = place(r, y); y += ROW + GAP + (r[0].slider ? 6 : 2); return p; })]; }
   }
   get controls() { return this.open ? this.tabs[this.tab] : [this.chip]; }

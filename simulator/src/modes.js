@@ -1,7 +1,7 @@
 // What the co-pilot arms do between jobs: which arms it may use, its mode, and wave / hold / ready / E-stop.
 import { DEG } from "./config.js";
 
-export const MODES = ["command", "assist", "mirror", "collaborate"];
+export const MODES = ["command", "assist", "mirror", "collaborate", "autonomous"];
 const heading = (a) => Math.atan2(-a.base.z, a.base.x) / DEG;
 
 export class Modes {
@@ -20,13 +20,13 @@ export class Modes {
   count(n) { this.choose([this.activeArm(), ...this.world.arms.map((a) => a.index).filter((i) => i !== this.activeArm()).slice(0, n)]); }
   set(mode) {
     if (!MODES.includes(mode)) return false;
-    const was = this.mode; this.mode = mode; this.estop = this.held = false; this.idle = 0;
+    const was = this.mode; if (mode === "autonomous") { this.copilot.stop("autonomous mode"); this.wave = this.passing = null; } this.onMode?.(mode, was); this.mode = mode; this.estop = this.held = false; this.idle = 0;
     if (mode === "command" && was !== "command") for (const a of this.arms()) if (a !== this.copilot.job?.arm) this.copilot.goHome(a);
     this.say(`Co-pilot mode: ${mode}`); return true;
   }
-  hold() { this.copilot.stop("hold"); this.wave = null; this.held = true; this.say("Co-pilot arms are holding still"); }
-  stop() { this.copilot.stop("E-stop"); this.wave = null; this.estop = true; for (const a of this.arms()) a.gripGoal = 0; this.say("E-stop: co-pilot arms stopped and opened. Pick a mode to clear it."); }
-  ready() { if (this.estop) return this.say("E-stop is on. Pick a mode to clear it."); this.copilot.stop("sent home"); this.wave = null; this.held = false; this.mode = "command"; for (const a of this.arms()) { a.gripGoal = 0; this.copilot.goHome(a); } this.say("Co-pilot arms are going home"); }
+  hold() { if (this.mode === "autonomous") { this.held = !this.held; return this.say(this.held ? "Autonomous mode is paused" : "Autonomous mode is running again"); } this.copilot.stop("hold"); this.wave = null; this.held = true; this.say("Co-pilot arms are holding still"); }
+  stop() { this.copilot.stop("E-stop"); this.onStop?.(); this.wave = null; this.estop = true; for (const a of this.arms()) a.gripGoal = 0; this.say("E-stop: co-pilot arms stopped and opened. Pick a mode to clear it."); }
+  ready() { if (this.estop) return this.say("E-stop is on. Pick a mode to clear it."); this.onMode?.("command", this.mode); this.copilot.stop("sent home"); this.wave = null; this.held = false; this.mode = "command"; for (const a of this.arms()) { a.gripGoal = 0; this.copilot.goHome(a); } this.say("Co-pilot arms are going home"); }
   join() {
     if (this.estop) return this.say("E-stop is on. Pick a mode to clear it.");
     if (!this.arms().length) return this.say("Choose at least one co-pilot arm first");

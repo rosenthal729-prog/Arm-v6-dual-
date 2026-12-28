@@ -1,26 +1,26 @@
 // Local co-pilot. It runs in the page, so stacking needs no webhook and no server session.
 // Every command ends in one "done" or "failed" event, and "done" is only sent after the
 // block is checked to be where it should be.
-import { BENCH, DEG } from "./config.js";
+import { BENCH, DEG, REST } from "./config.js";
 import { solveDown } from "./kinematics.js";
 import { fitsClaw } from "./claw.js";
 import { wrap } from "./world.js";
 
 const CARRY = 0.030;      // clear height above whatever is below
-const CURL = [-45, 145];   // section bends that tuck the claw close to its own base
+const TUCK = [-45, 145];   // section bends that tuck the claw close to its own base
 const TURN = 100;         // deg/s while curled
 const TIP_BELOW = 0.0040; // fingertips sit this far below the block centre
-export const curled = (phiDeg) => {
+export const curled = (phiDeg, CURL = TUCK) => {
   const c = Math.cos(phiDeg * DEG), n = Math.sin(phiDeg * DEG);
   return [CURL[0] * c, CURL[0] * n, CURL[1] * c, CURL[1] * n];
 };
 /** Rest pose: claw tucked in, leaning away from the shared centre. */
-export const restPose = (arm) => curled(Math.atan2(-arm.base.z, arm.base.x) / DEG);
+export const restPose = (arm) => curled(Math.atan2(-arm.base.z, arm.base.x) / DEG, REST);
 export const COMMANDS = ["stack", "place", "pass", "hold", "stop_all", "status"];
 
 export class Copilot {
-  constructor(world, { activeArm = () => 0, canUse = () => true, log = () => {} } = {}) {
-    Object.assign(this, { world, activeArm, canUse, log });
+  constructor(world, { activeArm = () => 0, canUse = () => true, log = () => {}, lane = null, gate = null } = {}) {
+    Object.assign(this, { world, activeArm, canUse, log, lane, gate }); // lane: runs one arm only. gate: shares the table with the other lanes.
     this.queue = []; this.job = null; this.seen = new Set(); this.results = []; this.nextId = 1; this.stopped = false;
   }
   finish(cmd, ok, detail) {
@@ -108,17 +108,17 @@ export class Copilot {
     const left = wrap(out - phi);
     arm.goal = away > 12 ? curl : curled(phi + Math.sign(left) * Math.min(Math.abs(left), Math.max(4, TURN * dt * 3)));
     arm.wristGoal = arm.wrist > 180 || arm.wrist < -180 ? wrap(arm.wrist) : arm.wristGoal;
-    if (away < 3 && Math.abs(left) < 1) { arm.resting = false; arm.goal = curled(out); }
+    if (away < 3 && Math.abs(left) < 1) { arm.resting = false; arm.goal = curled(out, REST); }
   }
 
   update(dt) {
-    for (const a of this.world.arms) if (a.resting) { if (a.index === this.activeArm() || a === this.job?.arm) a.resting = false; else this.rest(a, dt); }
+    for (const a of this.world.arms) if (a.resting && (this.lane === null || a.index === this.lane)) { if (a.index === this.activeArm() || a === this.job?.arm) a.resting = false; else this.rest(a, dt); }
     if (!this.job) { this.job = this.queue.shift() || null; if (!this.job) return; }
     const job = this.job, active = this.activeArm();
     if (job.arm && job.arm.index === active) { // the person took this arm: let go of the task, keep the pose
       job.arm = null; job.steps = null;
     }
-    if (!job.steps && this.world.arms.some((a) => a.resting) && (job.waited = (job.waited || 0) + dt) < 8) return; // one arm over the centre at a time
+    if (!job.steps && this.lane === null && this.world.arms.some((a) => a.resting) && (job.waited = (job.waited || 0) + dt) < 8) return; // one arm over the centre at a time
     if (!job.steps) { job.waited = 0; this.plan(job); }
     else this.run(job, dt);
   }
@@ -138,13 +138,13 @@ export class Copilot {
     const drop = { x: job.at.x, y: top + o.height / 2 - TIP_BELOW + 0.0006, z: job.at.z };
     job.steps = [
       { name: "curl", curl: true },
-      { name: "turn", turn: () => o.pos },
+      { name: "turn", zone: () => o.pos, turn: () => o.pos },
       { name: "approach", at: () => ({ ...pick(), y: pick().y + CARRY }), grip: 0, align: true },
       { name: "descend", at: pick, grip: 0, align: true, slow: true },
       { name: "close", at: pick, grip: 1, until: () => arm.holding === o.id, limit: 2 },
       { name: "lift", at: () => ({ x: job.from.x, y: Math.max(job.from.y, drop.y) + CARRY, z: job.from.z }), slow: true, hold: true },
       { name: "curl", curl: true, hold: true },
-      { name: "turn", turn: () => job.at, hold: true },
+      { name: "turn", zone: () => { drop.y = this.topAt(job.at, o.id) + o.height / 2 - TIP_BELOW + 0.0006; job.top = drop.y - o.height / 2 + TIP_BELOW - 0.0006; return job.at; }, turn: () => job.at, hold: true },
       { name: "carry", at: () => ({ ...drop, y: drop.y + CARRY }), square: true, hold: true },
       { name: "lower", at: () => drop, square: true, slow: true, hold: true },
       { name: "settle", at: () => drop, square: true, wait: 0.25, hold: true },
@@ -157,6 +157,13 @@ export class Copilot {
   run(job, dt) {
     const w = this.world, { arm, object: o } = job, s = job.steps[0];
     job.clock += dt;
+    if (s.zone && this.gate && !s.granted) {
+      if (!this.gate.take(arm, s.zone())) { // someone is working there: turn away, let go of our own area, and wait
+        const out = Math.atan2(-arm.base.z, arm.base.x) / DEG, left = wrap(out - job.phi); job.phi += Math.sign(left) * Math.min(Math.abs(left), TURN * dt); arm.goal = curled(job.phi, Math.abs(left) < 1 ? REST : TUCK); job.clock = 0;
+        if (Math.abs(left) < 1 && Math.hypot(...arm.goal.map((g, i) => g - arm.q[i])) < 4) this.gate.free(arm); return;
+      }
+      s.granted = true; job.clock = 0;
+    }
     if (s.hold && arm.holding !== o.id) return this.retry(job, `dropped ${o.id}`);
     if (s.check) {
       const e = Math.hypot(o.pos.x - job.at.x, o.pos.z - job.at.z) * 1000, dy = Math.abs(o.pos.y - (job.top + o.height / 2)) * 1000;
