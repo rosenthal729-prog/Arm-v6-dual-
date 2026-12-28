@@ -1,57 +1,40 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arm v3 simulator</title>
-<meta name="claude:search" content="A 3D simulator of four tendon-driven robot arms with three-finger claws on a round bench. Drag a claw to move it, open and close the grip, and let them stack blocks, build small models, or play chess and other board games. Works on desktop and phone, and in a VR headset where WebXR is available.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 14h8M8 14V9l3-4M11 5l-1-3M11 5l3-1' stroke='%2335b8c9' stroke-width='2' fill='none' stroke-linecap='round'/></svg>">
-  <script type="module" crossorigin src="./assets/index-CPEOSJ2A.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BnXG8-ol.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Locked</title>
+<style id="lock-style">
+:root{color-scheme:dark}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#14181d;color:#eef1f4;font:17px/1.5 system-ui,sans-serif}
+form{width:min(340px,calc(100vw - 48px));display:grid;gap:12px}h1{font-size:22px;margin:0}input,button{font:inherit;min-height:48px;border-radius:8px;border:1px solid #343c47;padding:0 14px;color:inherit;background:#1b2027;width:100%;box-sizing:border-box}
+button{background:#1b7c8a;border-color:#35b8c9;font-weight:600;cursor:pointer}button:disabled{opacity:.6}:focus-visible{outline:2px solid #35b8c9;outline-offset:2px}label{display:grid;gap:4px}.check{display:flex;gap:10px;align-items:center}.check input{width:20px;min-height:20px;accent-color:#35b8c9}p{margin:0;min-height:1.5em}
+</style>
 </head>
 <body>
-<main id="stage"><canvas id="view" aria-label="3D view of four robot arms on a bench"></canvas><p id="status" role="status"></p><p id="loading">Loading the arm…</p></main>
-<aside>
-  <h1>Arm v3 simulator</h1>
-  <div><div class="row"><button id="vr" class="primary" hidden>Enter VR</button><button id="ar" hidden>Passthrough</button></div><p id="no-xr" class="soft">Open this page in the Quest browser to enter VR.</p></div>
-  <section><h2>Your arm</h2>
-    <div class="row"><button data-arm="none">None</button><button data-arm="0">1</button><button data-arm="1">2</button><button data-arm="2">3</button><button data-arm="3">4</button></div>
-    <div class="row"><button data-gesture="open">Open</button><button data-gesture="fist">Fist</button><button data-gesture="pinch">Pinch + twist</button></div>
-    <div class="row"><button data-layout="bench">4 arms</button><button data-layout="single">One arm</button></div>
-    <p class="soft gap">Drag the blue dot to move the claw, or click another arm to take it. Choose None to control no arm and leave all four to the co-pilot.</p></section>
-  <section><h2>Autonomous</h2>
-    <label>What they do<select id="activity"></select></label>
-    <div class="row gap"><button data-mode="autonomous" id="autonomous">Autonomous</button><button id="next">Next</button></div>
-    <div class="row three" id="sides" role="group" aria-label="Who plays"><button data-side="arms">Arms play</button><button id="side-1" data-side="1"></button><button id="side-2" data-side="-1"></button></div>
-    <p id="auto-note" class="soft gap"></p><p id="looks" class="soft" hidden><a target="_blank" rel="noopener">See a printable one by another designer</a></p></section>
-  <section><h2>Co-pilot</h2>
-    <div class="row"><button id="stack3">Stack 3</button><button id="stack4">Stack 4</button></div>
-    <div class="row two"><button data-mode="command">Command</button><button data-mode="assist">Assist</button><button data-mode="mirror">Mirror</button><button data-mode="collaborate">Collaborate</button></div>
-    <div class="row"><button data-own="0" class="own" aria-label="Co-pilot uses arm 1"><span>Arm 1</span><small></small></button><button data-own="1" class="own" aria-label="Co-pilot uses arm 2"><span>Arm 2</span><small></small></button><button data-own="2" class="own" aria-label="Co-pilot uses arm 3"><span>Arm 3</span><small></small></button><button data-own="3" class="own" aria-label="Co-pilot uses arm 4"><span>Arm 4</span><small></small></button></div>
-    <div class="row" role="group" aria-label="Number of co-pilot arms"><button data-count="0">None</button><button data-count="1">1</button><button data-count="2">2</button><button data-count="3">3</button><button data-count="4">4</button></div>
-    <div class="row two"><button id="join">Join (wave)</button><button id="ready">Home / ready</button><button id="hold">Hold</button><button id="pass">Pass block</button><button id="share">Carry together</button></div>
-    <div class="row"><button id="reset">Reset blocks</button><button id="stop" class="danger">E-stop</button></div>
-    <ul id="log" aria-live="polite"></ul></section>
-  <details open><summary>Presets and sections</summary>
-    <div class="row three"><button data-preset="home">Home</button><button data-preset="reach">Reach</button><button data-preset="cbend">C-bend</button><button data-preset="scurve">S-curve</button><button data-preset="grip">Grip</button></div>
-    <div class="checks"><label class="check"><input id="demo" type="checkbox">Demo</label><label class="check"><input id="xray" type="checkbox">Collar x-ray</label><label class="check"><input id="tube" type="checkbox" checked>Sleeve</label></div><div id="sleeve-slider"></div>
-    <div id="section-sliders"></div></details>
-  <details id="motors" open><summary>Motors and tendons</summary><label class="check"><input id="cables" type="checkbox">Show them</label>
-    <div id="motor-sliders"></div><p id="load" class="soft gap"></p><p class="soft gap">Spool turn: <span id="turns"></span></p><p class="soft gap">Eight motors per arm sit in three tiers under the table and wind the tendons. Tendons turn orange as they pull harder.</p></details>
-  <details id="parts"><summary>Parts list</summary><div class="row"><button id="under">Look under the desk</button></div><p id="parts-total" class="gap"></p>
-    <p class="soft gap">Tap a part to light it up. Prices are the team's from December 17 to 19, before shipping and tax.</p><ul id="part-rows"></ul>
-    <h2 class="gap">Not on the team's list yet</h2><ul id="parts-missing"></ul></details>
-  <details><summary>Claw tuning</summary><div id="tune-sliders"></div>
-    <label class="check"><input id="tilt" type="checkbox">Claw follows hand tilt</label>
-    <div class="row two"><button id="cal-open">Set open hand</button><button id="cal-closed">Set closed hand</button><button id="recal">Set table height</button><button id="floor">Reset floor</button></div><div class="row"><button id="tune-reset">Reset tuning</button></div></details>
-  <details><summary>Talk</summary><form id="phrase-form" class="line"><input id="phrase" maxlength="200" placeholder="open claw" aria-label="Command" autocomplete="off"><button>Send</button></form>
-    <div class="row"><button id="talk">Hold to talk</button></div><label class="check"><input id="read" type="checkbox">Read replies aloud</label><p id="talk-help" class="soft"></p><ul id="heard" aria-live="polite"></ul></details>
-  <details><summary>Sound and look</summary><div class="row"><button id="mute">Sound on</button></div><div id="sound-sliders"></div><label>Finish<select id="finish"></select></label></details>
-  <details><summary>Recording</summary><div class="row"><button id="record">Record</button><button id="jsonl">Save JSONL</button><button id="csv">Save CSV</button></div><p id="rec-status" class="soft gap"></p></details>
-  <details id="data"><summary>Pose data</summary><p id="pose"></p><dl id="tendons" aria-label="Tendon travel in millimetres"></dl><p class="soft">Tendon travel in mm. Positive is pulled in.</p><pre id="json"></pre><div class="row"><button id="copy">Copy JSON</button></div></details>
-  <details><summary>Robot link</summary><label>Address<input id="ws-url" type="text" placeholder="wss://robot.example:81/" spellcheck="false" autocapitalize="off"></label>
-    <div class="row two gap"><button id="ws-connect">Connect</button><button id="ws-ping">Ping</button><button id="ws-home">Home robot</button><button id="ws-stop" class="danger">Stop robot</button></div>
-    <label class="check"><input id="ws-stream" type="checkbox">Send my arm's motion to the robot</label><p id="ws-status" class="soft">Not connected</p><pre id="ws-reply"></pre>
-    <p class="soft">Needs a secure wss:// address. The robot firmware must be set up for 8 joints first.</p></details>
-  <details><summary>Keyboard</summary><p class="soft">1 to 4 pick an arm, 0 lets go of every arm. O opens, F closes, P pinches and [ ] twist. Arrow keys and Page Up or Down move the claw; add Shift for small steps. Hold Space to talk. Escape is E-stop.</p></details>
-</aside>
+<form id="f"><h1>This simulator is locked</h1>
+<label>Password<input id="p" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required autofocus></label>
+<label class="check"><input id="r" type="checkbox" checked>Remember on this device</label>
+<button id="b">Unlock</button><p id="m" role="status"></p></form>
+<script type="module">
+const $ = (id) => document.getElementById(id), say = (t) => ($("m").textContent = t), KEY = "arm-sim-lock";
+const blob = fetch("./site.bin", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("offline"); return r.arrayBuffer(); }); blob.catch(() => {});
+// The remembered key is kept by the browser in a form that scripts cannot read back.
+const store = (mode, run) => new Promise((ok, no) => { const o = indexedDB.open(KEY, 1); o.onupgradeneeded = () => o.result.createObjectStore("k"); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction("k", mode), q = run(t.objectStore("k")); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = () => no(t.error); }; });
+const make = async (word, salt) => crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 600000 }, await crypto.subtle.importKey("raw", new TextEncoder().encode(word), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+async function open(key, data) {
+  const zip = await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(16, 28) }, key, data.slice(28)), files = JSON.parse(await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+  const bytes = (n) => Uint8Array.from(atob(files[n]), (c) => c.charCodeAt(0)), text = (n) => new TextDecoder().decode(bytes(n)), name = (u) => new URL(u, document.baseURI).pathname.slice(new URL(".", document.baseURI).pathname.length);
+  const real = window.fetch; window.fetch = (q, o) => { const n = name(q.url || q); return files[n] ? Promise.resolve(new Response(bytes(n))) : real(q, o); }; // models come out of the locked file too
+  const page = new DOMParser().parseFromString(text("index.html"), "text/html"), run = [];
+  for (const l of page.querySelectorAll("link[rel=stylesheet]")) { const s = page.createElement("style"); s.textContent = text(name(l.getAttribute("href"))); l.replaceWith(s); }
+  for (const s of page.querySelectorAll("script[src]")) { run.push(name(s.getAttribute("src"))); s.remove(); }
+  document.head.replaceChildren(...page.head.childNodes); document.body.replaceChildren(...page.body.childNodes);
+  for (const n of run) { const s = document.createElement("script"); s.type = "module"; s.src = URL.createObjectURL(new Blob([bytes(n)], { type: "text/javascript" })); document.body.append(s); }
+}
+$("f").onsubmit = async (e) => {
+  e.preventDefault(); $("b").disabled = true; say("Unlocking…");
+  try { const data = await blob, key = await make($("p").value.trim(), data.slice(0, 16)), keep = $("r").checked; await open(key, data); if (keep) await store("readwrite", (s) => s.put(key, "key")).catch(() => {}); }
+  catch (x) { if (!$("m")) throw x; say(x.message === "offline" ? "The simulator did not load. Check your connection and reload." : x.name === "OperationError" ? "That password is not right." : "This browser could not open the simulator."); $("b").disabled = false; $("p").select(); }
+};
+try { const key = await store("readonly", (s) => s.get("key")); if (key) await open(key, await blob); } catch { store("readwrite", (s) => s.delete("key")).catch(() => {}); } // the password was changed
+</script>
 </body></html>
