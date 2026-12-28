@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { World } from "../src/world.js";
 import { ARM_BASES, BENCH } from "../src/config.js";
 import { motorLayout } from "../src/motors.js";
-import { BODY, gravity, motorAngles, motorTurn, tendonPaths } from "../src/tension.js";
+import { BODY, closeRate, gravity, motorAngles, motorTurn, tendonPaths } from "../src/tension.js";
 import { forward, tendons } from "../src/kinematics.js";
 const run = (w, s, each) => { for (let i = 0; i < s * 90; i++) { w.step(1 / 90); each?.(i / 90); } };
 const gap = (a) => 1000 * Math.hypot(...a.pose.tip.map((v, i) => v - a.drivePose.tip[i]));
@@ -34,3 +34,4 @@ test("drawn tendons follow the arm and match the tendon travel", () => {
   const q = [50, 20, -30, 60], P = tendonPaths(q), S = tendonPaths([0, 0, 0, 0]), len = (p) => p.reduce((s, v, i) => s + (i ? Math.hypot(...v.map((x, k) => x - p[i - 1][k])) : 0), 0) * 1000;
   tendons(q).forEach((t, i) => assert.ok(Math.abs(len(S[i]) - len(P[i]) - t.mm) < 2.5, `${t.id} ${len(S[i]) - len(P[i])} ${t.mm}`)); assert.ok(forward(q));
 });
+test("the stiffer pinch band makes the last half of the close slower", () => assert.ok(closeRate(0.6, 1) < 0.85 * closeRate(0.4, 1)));

@@ -27,7 +27,7 @@ export class Cords {
 }
 const X = new V(1, 0, 0), Y = new V(0, 1, 0);
 
-const cordMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), bandMat = new THREE.MeshStandardMaterial({ color: 0xc58a4a, roughness: 0.85 }), steel = new THREE.MeshStandardMaterial({ color: 0xc9d0d8, metalness: 0.9, roughness: 0.28 });
+const cordMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), pinchMat = new THREE.MeshStandardMaterial({ color: 0xb4492f, roughness: 0.85 }), bandMat = new THREE.MeshStandardMaterial({ color: 0xc58a4a, roughness: 0.85 }), steel = new THREE.MeshStandardMaterial({ color: 0xc9d0d8, metalness: 0.9, roughness: 0.28 });
 const line = new THREE.MeshStandardMaterial({ color: 0xe9edf2, roughness: 0.6 });
 const EASY = new THREE.Color(0xe9edf2), HARD = new THREE.Color(0xff5a2c), LOOSE = new THREE.Color(0x4f8dff);
 // One spool of radius 1 mm and height 1 m, so each motor can scale it. The holes and the clamp screw show it turning.
@@ -49,8 +49,8 @@ export class SoftParts {
       cases.setMatrixAt(i, this.m.compose(new V(x - s * Math.cos(k.angle), y - SERVO.spool / 2 - 0.004, z - s * Math.sin(k.angle)), this.q.setFromAxisAngle(this.up, a), new V(1, 1, 1)));
       const [px, py, pz] = k.pulley, dx = k.leave[0] - px, dz = k.leave[2] - pz, l = Math.hypot(dx, dz); wheels.setMatrixAt(i, this.m.compose(new V(px + (dx / l) * SERVO.pulley, py + SERVO.pulley, pz + (dz / l) * SERVO.pulley), this.q.setFromAxisAngle(this.up, -Math.atan2(dz, dx)), new V(1, 1, 1)));
     });
-    this.bands = new Cords([7, 7, 7], bandMat, 0.0004, 0.001); this.pulls = new Cords([8, 8, 8], line, 0.0003); this.claw = new THREE.Group(); this.claw.add(this.bands.mesh, this.pulls.mesh);
-    for (const m of [this.cords.mesh, this.bands.mesh, this.pulls.mesh]) m.userData.arm = index;
+    this.bands = new Cords([4, 4, 4], bandMat, 0.0004, 0.001); this.pinch = new Cords([4, 4, 4], pinchMat, 0.0006, 0.0014); this.pulls = new Cords([8, 8, 8], line, 0.0003); this.claw = new THREE.Group(); this.claw.add(this.bands.mesh, this.pinch.mesh, this.pulls.mesh);
+    for (const m of [this.cords.mesh, this.bands.mesh, this.pinch.mesh, this.pulls.mesh]) m.userData.arm = index;
     this.key = this.grip = null; this.colors = TENDON.list.map(() => new THREE.Color());
   }
   update(arm, fingers) {
@@ -66,16 +66,16 @@ export class SoftParts {
       });
       for (const s of [...this.spools, this.marks]) s.instanceMatrix.needsUpdate = true; this.cords.shape(paths); this.cords.tint(this.colors);
     }
-    if (this.grip !== arm.grip) { // bands run up the back of each finger, the pull lines up the palm side
-      this.grip = arm.grip; const back = [], palm = [], face = [];
+    if (this.grip !== arm.grip) { // the main band and the pinch band run up the back of each finger, the pull lines up the palm side
+      this.grip = arm.grip; const back = [], over = [], palm = [], face = [];
       for (const f of fingers) {
         const a = f.prox.quaternion, b = f.dist.quaternion, inF = (p) => p.applyQuaternion(f.frame.quaternion).add(f.frame.position);
         const P = (y, z) => inF(new V(0, y, z).applyQuaternion(a).add(f.prox.position)), D = (y, z) => inF(new V(0, y, z).applyQuaternion(b).add(f.dist.position).applyQuaternion(a).add(f.prox.position)), F = (y, z) => inF(new V(0, y, z));
-        back.push([F(0.0085, -0.0262), P(0.004, -0.0069), P(0.0115, -0.0071), P(0.018, -0.0057), P(0.0235, -0.004), D(0.005, -0.0002), D(0.0105, 0.0078)]);
+        back.push([F(0.0085, -0.0262), P(0.004, -0.0069), P(0.0115, -0.0071), P(0.0175, -0.0058)]); over.push([P(0.0165, -0.0062), P(0.0235, -0.0042), D(0.005, -0.0004), D(0.0105, 0.0076)]);
         palm.push([F(0.0094, 0), F(0.0225, 0), F(0.0255, -0.004), P(0.0045, 0.0028), P(0.0125, 0.0005), P(0.0195, 0.0024), D(0.002, 0.005), D(0.0055, 0.0066)]);
         face.push(new V(0, 0.35, -1).normalize().applyQuaternion(f.frame.quaternion));
       }
-      this.bands.shape(back, face); this.pulls.shape(palm);
+      this.bands.shape(back, face); this.pinch.shape(over, face); this.pulls.shape(palm);
     }
   }
 }

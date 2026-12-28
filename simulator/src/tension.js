@@ -68,9 +68,13 @@ export function motorTurn(d) { let m = 0; const r = d.map((v) => v * DEG); for (
 export const motorAngles = (q) => tendons(q).map((t, i) => t.mm / SPOOL[TENDON.list[i][2]] / DEG);
 const along = (l, d) => l.c * d[0] + l.s * d[1] + (l.g ? l.c * d[2] + l.s * d[3] : 0);
 
-/** The rubber bands pull the fingers open: fast when stretched, slower near the end. Closing works against them. */
-export const openRate = (grip, band) => 3.4 * band * (0.2 + grip);
-export const closeRate = (grip, band) => 2.2 * Math.max(0.25, 1 - 0.35 * band * grip);
+/**
+ * Two rubber bands per finger (v6, as described by the R&D notes). A light main band opens the finger at its base, which is grip 0 to 0.5.
+ * A stiffer one across the pinch joint holds the tip straight until the finger has swung in, which is grip 0.5 to 1. Closing works against them.
+ */
+const PINCH = 0.5;
+export const openRate = (grip, band) => band * (grip > PINCH ? 2 + 3.4 * (grip - PINCH) : 0.7 + 2.6 * grip);
+export const closeRate = (grip, band) => 2.2 * Math.max(0.25, 1 - band * (grip > PINCH ? 0.3 + 0.4 * (grip - PINCH) : 0.3 * grip));
 
 /** Tendon hole positions on the arm, in the arm base frame, in metres. Returns one path per tendon, from its spool if given. */
 export function tendonPaths(q, starts = null) {

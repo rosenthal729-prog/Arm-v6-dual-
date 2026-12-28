@@ -53,7 +53,7 @@ A command ends as `done` or `failed` with a reason. `done` is only reported afte
 
 - **Motors:** eight MG90S servos per arm, one per tendon, under the table. Each winds its tendon on a spool, and the spools turn by the amount the pose needs. The motor with the furthest to turn sets the speed of the move.
 - **Tendons:** four per section, routed from the spool to a guide pulley, up the stand and through the plate holes. Upper tendons also pass through the lower section. The arm hangs on them, with gravity and a force limit on every motor.
-- **Rubber bands:** one on the back of each finger. They open the claw, fast at first and slower near the end, and closing works against them.
+- **Rubber bands:** two on each finger, as in v6. A light one opens the finger at its base. A stiffer one across the pinch joint keeps the tip straight until the finger has swung in. Closing works against both.
 
 `src/tension.js` and `src/motors.js` hold the numbers. Tendon position, servo size and servo strength come from the design files. The spools are 35.7 mm and 71.4 mm across, so that full travel fits in 160 degrees of servo turn. The shared motor rings, the masses (36 g claw, 36 g moving arm) and the stiffness of a held line (20 N/mm) are estimates or proposals. The sleeve's own stiffness, friction and gear play are not modelled. A grab that works here is a good sign, not proof.
 
