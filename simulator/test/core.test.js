@@ -67,6 +67,6 @@ test("bad commands fail with a reason instead of being accepted", () => {
 test("stop_all ends the job and freezes the arms", () => {
   const w = new World(), log = [], c = new Copilot(w, { log: (r) => log.push(r) });
   c.command({ id: 1, cmd: "stack", count: 3 }); for (let i = 0; i < 100; i++) { c.update(1 / 60); w.step(1 / 60); }
-  c.command({ id: 2, cmd: "stop_all" }); const q = JSON.stringify(w.arms.map((a) => a.q)); for (let i = 0; i < 60; i++) { c.update(1 / 60); w.step(1 / 60); }
-  assert.equal(JSON.stringify(w.arms.map((a) => a.q)), q); assert.ok(log.some((r) => r.id === 1 && r.status === "failed"));
+  c.command({ id: 2, cmd: "stop_all" }); const q = JSON.stringify(w.arms.map((a) => a.drive)); for (let i = 0; i < 60; i++) { c.update(1 / 60); w.step(1 / 60); }
+  assert.equal(JSON.stringify(w.arms.map((a) => a.drive)), q); assert.ok(log.some((r) => r.id === 1 && r.status === "failed"));
 });

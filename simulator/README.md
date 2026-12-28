@@ -20,8 +20,14 @@ Open the site in the Quest browser and choose **Enter VR** or **Passthrough**.
 - Move your hand to move the claw. The motion is relative to where your hand was when tracking began, divided by the bench size (3x by default).
 - Bring your five fingertips together to close the claw, spread them to open it. **Set open** and **Set closed** save your own range.
 - Turn your hand to rotate the claw. Point at another arm for half a second to take it.
-- Controllers: hold the side button to move, trigger closes the claw, A or X takes the next arm.
-- Press menu buttons with a fingertip, or aim and pinch.
+- Controllers: hold the side button or use the sticks to move, side button and stick to twist, trigger for the claw, A for the next arm, X to talk.
+- The menu has five tabs: Tuning, Co-pilot, Manual, Springs and System. Press with a fingertip, or aim and pinch. Drag the bar on the table edge to change its height.
+
+## On the page
+
+Everything in the headset menu is also on the page, plus presets, section sliders, finish, pose data and the robot link. Keys: 1 to 4 pick an arm, O F P for open, fist and pinch, [ ] to twist, arrows and Page Up or Down to move, Space to talk, Escape for E-stop.
+
+Talk controls this simulator only. It uses the browser's speech recognition where there is one, and typing works everywhere. The robot link needs a `wss://` address and firmware set up for 8 joints. It never homes the robot or clears a stop by itself.
 
 ## Commands
 
@@ -45,6 +51,10 @@ A command ends as `done` or `failed` with a reason. `done` is only reported afte
 - A block is held only when the claw pads close to its actual size, and it must fit the open claw. The largest cube with no clearance is 15.0 mm, so the blocks are 12 mm.
 - Arms stop before touching the table or each other. Blocks need support, or they fall.
 
-It is a geometry model, not full physics: no friction coefficients, tendon stretch, servo lag or load. A grab that works here is a good sign, not proof.
+- **Tendons:** four per section, routed through the plate holes. The servos set tendon lengths, and the arm hangs from them. Upper tendons also pass through the lower section.
+- **Springs:** one in line with each tendon. The arm lags behind fast moves, overshoots a little and settles. With "Hold up its own weight" off, it sags.
+- **Rubber bands:** one on the back of each finger. They open the claw, fast at first and slower near the end, and closing works against them.
 
-`?debug` in the address exposes internals for tests. The robot connection, audio chat and telemetry CSV of the earlier app are not included.
+`src/tension.js` holds the numbers. Tendon position and servo strength come from the design files. Masses are estimates (36 g claw, 36 g moving arm), and the springs (2 N/mm, 2.5 N preload) are a proposal, not a chosen part. The sleeve's own stiffness, friction and tendon stretch are not modelled. A grab that works here is a good sign, not proof.
+
+`?debug` in the address exposes internals for tests.

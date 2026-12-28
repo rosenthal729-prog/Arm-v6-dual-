@@ -19,8 +19,8 @@ export const restPose = (arm) => curled(Math.atan2(-arm.base.z, arm.base.x) / DE
 export const COMMANDS = ["stack", "place", "pass", "hold", "stop_all", "status"];
 
 export class Copilot {
-  constructor(world, { activeArm = () => 0, log = () => {} } = {}) {
-    Object.assign(this, { world, activeArm, log });
+  constructor(world, { activeArm = () => 0, canUse = () => true, log = () => {} } = {}) {
+    Object.assign(this, { world, activeArm, canUse, log });
     this.queue = []; this.job = null; this.seen = new Set(); this.results = []; this.nextId = 1; this.stopped = false;
   }
   finish(cmd, ok, detail) {
@@ -64,7 +64,8 @@ export class Copilot {
   stop(reason) {
     const jobs = [this.job, ...this.queue].filter(Boolean);
     this.job = null; this.queue = [];
-    this.world.arms.forEach((a) => { a.resting = false; if (a.index !== this.activeArm()) { a.goal = a.q.slice(); a.wristGoal = a.wrist; } });
+    this.world.arms.forEach((a) => { a.resting = false; if (a.index !== this.activeArm()) this.world.halt(a); });
+    this.world.arms.forEach((a) => { if (a.index !== this.activeArm() && !a.holding) a.gripGoal = 0; });
     for (const j of jobs) this.finish(j.cmd, false, { reason });
   }
   reachable(arm, p, y = 0.008) {
@@ -75,7 +76,7 @@ export class Copilot {
   chooseArm(o, at, topY, skip) {
     let best = null;
     for (const a of this.world.arms) {
-      if (a.index === this.activeArm() || (a.holding && a.holding !== o.id) || skip.has(a.index)) continue;
+      if (a.index === this.activeArm() || !this.canUse(a.index) || (a.holding && a.holding !== o.id) || skip.has(a.index)) continue;
       const p = this.reachable(a, o.pos, o.pos.y - TIP_BELOW), d = this.reachable(a, at, topY + 0.002), u = this.reachable(a, at, topY + CARRY);
       if (!p || !d || !u) continue;
       const score = Math.max(p.tilt, d.tilt, u.tilt);

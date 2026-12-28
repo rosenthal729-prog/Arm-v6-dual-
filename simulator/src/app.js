@@ -1,0 +1,116 @@
+// Every action a control can trigger. The page, the keyboard, the headset menu and voice all use these.
+import { Modes, presetPose, demoPose } from "./modes.js";
+import { Recorder, download, toCsv, toJsonl } from "./telemetry.js";
+import { settings, change, resetTuning } from "./settings.js";
+import { poseCommand, tendons } from "./kinematics.js";
+import { SECTION_MAX, TENDON } from "./config.js";
+import { BODY } from "./tension.js";
+import { clawAngles } from "./claw.js";
+import { parsePhrase } from "./voice.js";
+
+const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
+export class App {
+  constructor({ world, copilot, sound }) {
+    Object.assign(this, { world, copilot, sound }); this.active = 0; this.message = ""; this.until = 0; this.gesture = null; this.demo = false; this.layout = "bench"; this.touched = 0; this.clock = 0;
+    world.tune = settings; // preload, spring, band and trim come straight from the sliders
+    this.modes = new Modes(world, copilot, { activeArm: () => this.active, say: (t) => this.say(t) });
+    this.recorder = new Recorder(() => this.sample()); this.bridge = null; this.heard = []; this.view = null; this.seen = 0; this.last = world.arms.map((a) => [...a.q, a.grip]);
+  }
+  get arm() { return this.world.arms[this.active]; }
+  say(t) { this.message = t; this.until = performance.now() + 4000; }
+  status() {
+    if (performance.now() < this.until) return this.message;
+    const a = this.arm, j = this.copilot.job;
+    if (this.modes.estop) return "E-stop is on. Pick a co-pilot mode to clear it.";
+    if (a.blocked) return `Arm ${this.active + 1} stopped by the ${a.blocked}`;
+    if (j) return `Co-pilot: ${j.arm ? `arm ${j.arm.index + 1}, ${j.steps?.[0]?.name || "planning"}` : "planning"}`;
+    return a.holding ? `Arm ${this.active + 1} is holding ${a.holding}` : `You control arm ${this.active + 1}`;
+  }
+
+  /** A direct control (slider, preset) wins until the tracked hand moves again. */
+  manual() { this.touched++; this.setDemo(false); }
+  setActive(i) {
+    if (!(i >= 0 && i < 4)) return; const old = this.arm; this.world.halt(old);
+    this.active = i; const a = this.arm; a.resting = false; this.world.halt(a); this.gesture = null; this.touched++;
+    if (this.layout === "single") this.setLayout("single"); this.recorder.capture("arm_switch"); this.say(`Arm ${i + 1} is yours`);
+  }
+  driveTo(p, axis = [0, -1, 0]) { this.setDemo(false); this.world.aim(this.active, p, { axis, weight: 1 }); }
+  nudge(x, y, z, step = 0.004) { const t = this.arm.drivePose.tip; this.touched++; this.driveTo({ x: t[0] + x * step, y: t[1] + y * step, z: t[2] + z * step }); }
+  setGrip(v) { this.arm.gripGoal = Math.min(settings.maxClamp / 100, Math.max(0, v)); }
+  setClaw(v) { this.gesture = null; this.manual(); this.setGrip(v); }
+  setWrist(v) { this.manual(); this.arm.wristGoal = v; }
+  setSection(i, v) {
+    this.manual(); const q = this.arm.goal.slice(), s = i >> 1, o = 2 * s + (1 - (i % 2)); q[i] = v; // the slider you hold wins, its partner gives way at the limit
+    const room = Math.sqrt(Math.max(0, SECTION_MAX[s] ** 2 - v * v)); q[o] = Math.max(-room, Math.min(room, q[o])); this.arm.goal = q;
+  }
+  setGesture(g) {
+    this.manual(); this.gesture = this.gesture === g ? null : g;
+    if (this.gesture === "open") this.setGrip(0); if (this.gesture === "fist") this.setGrip(1);
+    this.say(this.gesture === "pinch" ? "Pinch and twist: the claw keeps its grip while it turns" : this.gesture ? `Claw ${g === "open" ? "open" : "closed"}` : "Gesture off");
+  }
+  preset(name) { const p = presetPose(name, this.arm); if (!p) return; this.manual(); this.gesture = null; if (p.q) this.arm.goal = p.q; if (p.grip !== undefined) this.setGrip(p.grip); if (p.wrist !== undefined) this.arm.wristGoal = p.wrist; }
+  setDemo(on) { if (this.demo === on) return; this.demo = on; if (on) { this.copilot.stop("demo"); this.clock = 0; } else for (const a of this.world.arms) { this.world.halt(a); if (!a.holding) a.gripGoal = 0; if (a !== this.arm) this.copilot.goHome(a); } }
+  setLayout(l) {
+    this.layout = l; this.world.solo = l === "single"; if (l === "single") { this.copilot.stop("single-arm view"); for (const a of this.world.arms) a.resting = false; }
+    this.view?.setSolo(l === "single" ? this.active : null); this.onLayout?.(l);
+  }
+  setXray(on) { this.view?.setXray(on); }
+  reset() { this.copilot.stop("reset"); this.modes.passing = null; this.world.reset(); this.say("Blocks reset"); }
+  command(c) {
+    if (c?.cmd === "stop_all") { this.modes.stop(); return { id: c.id, status: "done" }; }
+    if (c?.cmd === "hold") { this.modes.hold(); return { id: c.id, status: "done" }; }
+    if (c?.cmd === "set_mode") return { id: c.id, status: this.modes.set(c.mode) ? "done" : "failed" };
+    if (c?.cmd === "wave") { this.modes.join(); return { id: c.id, status: "queued" }; }
+    if (c?.cmd === "set_copilot_arms") { if (Array.isArray(c.armIds)) this.modes.choose(c.armIds.map((n) => n - 1).filter((n) => n >= 0 && n < 4)); else if (c.count >= 0) this.modes.count(Math.min(3, c.count)); return { id: c.id, status: "done", armIds: this.modes.arms().map((a) => a.index + 1) }; }
+    if (c?.cmd === "set_settings") { change(c.settings || {}); return { id: c.id, status: "done", settings: { ...settings } }; }
+    if (this.modes.estop && c?.cmd !== "status") { this.say("E-stop is on. Pick a co-pilot mode to clear it."); return { id: c?.id, status: "failed", reason: "estop" }; }
+    if (this.layout === "single" && ["stack", "place", "pass"].includes(c?.cmd)) this.setLayout("bench");
+    this.setDemo(false); this.modes.held = false; this.modes.wave = null; const r = this.copilot.command(c || {}); if (r.status === "failed" && r.reason) this.say(r.reason); return r;
+  }
+  phrase(text) {
+    const p = parsePhrase(text); let reply;
+    if (!p) reply = "I don't know that one. Try: open claw, stack three, bend left, arm two, mirror, stop.";
+    else if (p.do === "stop") { this.command({ cmd: "stop_all" }); reply = "Stopped"; }
+    else if (p.do === "stack") { const r = this.command({ cmd: "stack", count: p.count }); reply = r.status === "queued" ? `Stacking ${p.count}` : `Can't stack: ${r.reason === "estop" ? "E-stop is on" : r.reason}`; }
+    else if (p.do === "layout") { this.setLayout(p.layout); reply = p.layout === "single" ? "One arm" : "Four arms"; }
+    else if (p.do === "claw") { this.setClaw(p.value); reply = p.value ? "Claw closing" : "Claw opening"; }
+    else if (p.do === "reset") { this.reset(); reply = "Blocks reset"; }
+    else if (p.do === "home") { this.preset("home"); reply = "Straightening"; }
+    else if (p.do === "nudge") { this.nudge(p.x, 0, p.z, 0.02); reply = "Moving"; }
+    else if (p.do === "mode") { this.modes.set(p.mode); reply = `Mode ${p.mode}`; }
+    else { this.setActive(p.arm); reply = `Arm ${p.arm + 1} is yours`; }
+    this.heard.push(["You", text], ["Simulator", reply]); this.heard = this.heard.slice(-12); this.say(reply); this.onHeard?.();
+    if (settings.readAloud && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
+    return reply;
+  }
+  sample() {
+    const a = this.arm, g = clawAngles(a.grip), s = this.copilot.state(), h = this.hand || {};
+    return { handedness: h.side || settings.hand, joints: h.joints || null, gripSpreadMm: h.spread ?? null, activeArmId: this.active + 1, gripNormalized: a.grip, clawProximalDeg: g.proximal, clawDistalDeg: g.distal, motionScale: settings.motionScale, heldObjectId: a.holding, stage: this.modes.estop ? "estop" : this.modes.mode, tendonTensionN: a.tension.map((t) => +t.toFixed(2)), arms: this.world.arms.map((b) => ({ ...poseCommand(b.q, b.index + 1), arm: b.index + 1, tip: b.pose.tip, wrist: b.wrist, grip: b.grip, holding: b.holding })), objects: s.objects };
+  }
+  toggleRecord() { const on = this.recorder.toggle(); this.say(on ? "Recording" : this.recorder.status); }
+  export(kind) { const f = this.recorder.frames; if (!f.length) return this.say("Nothing recorded yet"); download(`arm-v3-telemetry-${stamp()}.${kind}`, kind === "csv" ? toCsv(f) : toJsonl(f), kind === "csv" ? "text/csv" : "application/x-ndjson"); this.say(`Saved ${f.length} frames`); }
+  resetTuning() { resetTuning(); this.say("Tuning reset"); }
+  json() { const t = Object.fromEntries(tendons(this.arm.q).map((k) => [k.id, Math.round(k.mm * 10) / 10])); return JSON.stringify({ ...poseCommand(this.arm.q, 1), tendons_mm: t, tension_n: this.arm.tension.map((v) => +v.toFixed(1)) }, null, 1); }
+
+  /** How the tendons are doing: the hardest pull, and how far the fingertips sit from where the servos aim. */
+  load() { const a = this.arm, t = a.tension, i = t.indexOf(Math.max(...t)), d = a.pose.tip.map((v, k) => v - a.drivePose.tip[k]); return { id: TENDON.list[i][0], pull: t[i], share: Math.max(...t.map((v, k) => v / BODY.stall[TENDON.list[k][2]])), give: Math.hypot(...d) * 1000, slack: a.slack }; }
+
+  /** One fixed simulation step. */
+  step(dt) {
+    this.clock += dt;
+    if (this.demo) for (const a of this.world.arms) { if (this.layout === "single" && a !== this.arm) continue; a.resting = false; const p = demoPose(a, this.clock); a.goal = p.q; a.gripGoal = a.holding ? a.gripGoal : p.grip; a.wristGoal = p.wrist; }
+    else if (this.layout !== "single") { this.modes.update(dt); this.copilot.update(dt); }
+    for (const a of this.world.arms) a.trim = settings.trim || a !== this.arm; // the co-pilot always allows for weight
+    this.world.step(dt);
+    const max = settings.maxClamp / 100; if (this.arm.gripGoal > max) this.arm.gripGoal = max;
+  }
+  /** Once per drawn frame. */
+  after(dt) {
+    let joint = 0, claw = 0;
+    this.world.arms.forEach((a, i) => { const l = this.last[i], v = Math.hypot(...a.q.map((q, k) => q - l[k])); if (dt > 0) { joint = Math.max(joint, v / dt); claw = Math.max(claw, Math.abs(a.grip - l[4]) / dt); } this.last[i] = [...a.q, a.grip]; });
+    this.sound.update(joint, claw);
+    const ev = this.world.events; if (this.world.time < this.seen) this.seen = 0;
+    for (const e of ev) if (e.t > this.seen) { this.sound.click(e.type === "grab" ? 760 : 420); if (e.arm === this.active) this.recorder.capture(e.type); }
+    this.seen = this.world.time; this.recorder.capture(); this.bridge?.update(this.arm, dt);
+  }
+}

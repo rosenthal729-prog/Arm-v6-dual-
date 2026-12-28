@@ -3,11 +3,12 @@
 // have to close onto it. It is not a full friction or rigid-body model.
 import { ARM, ARM_BASES, BENCH, BLOCK, CLAW, DEG } from "./config.js";
 import { forward, limit, solve } from "./kinematics.js";
+import { TUNE, closeRate, hang, initTension, openRate } from "./tension.js";
 import { clearRadius, contactGrip, fitsClaw, gripRadius } from "./claw.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
-export const RATE = { bend: 110, wrist: 260, grip: 2.2 }; // deg/s, deg/s, 1/s
+export const RATE = { bend: 110, accel: 700, wrist: 260 }; // deg/s, deg/s2, deg/s
 
 const START = [
   ["cube-red", "cube", 0.116, 0], ["cube-blue", "cube", -0.116, 0],
@@ -46,8 +47,9 @@ export class World {
     }));
     for (const a of this.arms) { // start curled and leaning outward, so the shared centre is clear
       const phi = Math.atan2(-a.base.z, a.base.x), c = Math.cos(phi), s = Math.sin(phi);
-      a.q = [-45 * c, -45 * s, 145 * c, 145 * s]; a.goal = a.q.slice(); a.pose = this.fk(a, a.q);
+      a.q = [-45 * c, -45 * s, 145 * c, 145 * s]; a.goal = a.q.slice(); a.pose = a.drivePose = this.fk(a, a.q); initTension(a);
     }
+    this.tune = { ...TUNE };
     this.events = [];
     this.time = 0;
     this.reset();
@@ -88,7 +90,7 @@ export class World {
     let other = Infinity, who = -1;
     const mine = [...pose.points, pose.tip];
     for (const o of this.arms) {
-      if (o === arm) continue;
+      if (o === arm || this.solo) continue; // single-arm view: the others are put away
       const theirs = [...o.pose.points, o.pose.tip];
       for (let i = 0; i < mine.length - 1; i += 1)
         for (let k = 0; k < theirs.length - 1; k += 1) {
@@ -107,19 +109,30 @@ export class World {
     for (const o of this.objects) if (o.heldBy === null) this.stepObject(o, dt);
   }
 
+  /** Stop where the arm is now. */
+  halt(arm) { arm.goal = arm.drive.slice(); arm.speed = 0; arm.wristGoal = arm.wrist; }
+
   stepArm(arm, dt) {
-    const max = RATE.bend * dt;
-    const d = arm.goal.map((g, i) => g - arm.q[i]);
-    const k = Math.min(1, max / (Math.max(Math.hypot(d[0], d[1]), Math.hypot(d[2], d[3])) || 1));
+    // The servos move the commanded pose, with a limited speed and acceleration.
+    const d = arm.goal.map((g, i) => g - arm.drive[i]), far = Math.max(Math.hypot(d[0], d[1]), Math.hypot(d[2], d[3]));
+    arm.speed = Math.min(RATE.bend, arm.speed + RATE.accel * dt, Math.sqrt(2 * RATE.accel * far) + 0.5);
+    const k = Math.min(1, (arm.speed * dt) / (far || 1));
     if (k * Math.hypot(...d) > 1e-6) {
-      const next = limit(arm.q.map((v, i) => v + d[i] * k)), pose = this.fk(arm, next);
-      const now = this.clearance(arm, arm.pose), then = this.clearance(arm, pose);
+      const next = limit(arm.drive.map((v, i) => v + d[i] * k)), pose = this.fk(arm, next);
+      const now = this.clearance(arm, arm.drivePose), then = this.clearance(arm, pose);
       // Stop at a collision, but always allow motion that moves away from it.
       const hitsArm = then.other < 0.002 && then.other < now.other;
-      const hitsTable = (then.table < 0 && then.table < now.table) || (pose.tip[1] < 0.0008 && pose.tip[1] < arm.pose.tip[1]);
+      const hitsTable = (then.table < 0 && then.table < now.table) || (pose.tip[1] < 0.0008 && pose.tip[1] < arm.drivePose.tip[1]);
       arm.blocked = hitsArm ? `arm ${then.who + 1}` : hitsTable ? "table" : null;
-      if (!arm.blocked) { arm.q = next; arm.pose = pose; }
-    } else arm.blocked = null;
+      if (!arm.blocked) { arm.drive = next; arm.drivePose = pose; } else arm.speed = 0;
+    } else { arm.blocked = null; arm.speed = 0; }
+    // The arm follows on its tendons and springs.
+    const q = hang(arm, arm.holding && this.object(arm.holding), this.tune, dt);
+    if (Math.hypot(...q.map((v, i) => v - arm.q[i])) > 1e-7) {
+      const pose = this.fk(arm, q), low = pose.tip[1] < 0.0005 && pose.tip[1] < arm.pose.tip[1];
+      if (low || (this.clearance(arm, pose).other < 0 && this.clearance(arm, arm.pose).other > this.clearance(arm, pose).other)) arm.v.fill(0); // resting on something
+      else { arm.q = q; arm.pose = pose; }
+    }
     arm.wrist += clamp(arm.wristGoal - arm.wrist, -RATE.wrist * dt, RATE.wrist * dt);
     this.stepGrip(arm, dt);
     if (arm.holding) this.carry(arm);
@@ -162,7 +175,7 @@ export class World {
         if (arm.grip >= touch - 1e-3) { this.grab(arm, o); break; }
       }
     }
-    arm.grip += clamp(goal - arm.grip, -RATE.grip * dt, RATE.grip * dt);
+    arm.grip += clamp(goal - arm.grip, -openRate(arm.grip, this.tune.band) * dt, closeRate(arm.grip, this.tune.band) * dt);
   }
   grab(arm, o) {
     o.heldBy = arm.index; o.vy = 0; arm.holding = o.id;
