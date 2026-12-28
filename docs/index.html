@@ -19,7 +19,7 @@ const $ = (id) => document.getElementById(id), say = (t) => ($("m").textContent 
 const blob = fetch("./site.bin", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("offline"); return r.arrayBuffer(); }); blob.catch(() => {});
 // The remembered key is kept by the browser in a form that scripts cannot read back.
 const store = (mode, run) => new Promise((ok, no) => { const o = indexedDB.open(KEY, 1); o.onupgradeneeded = () => o.result.createObjectStore("k"); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction("k", mode), q = run(t.objectStore("k")); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = () => no(t.error); }; });
-const make = async (word, salt) => crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 600000 }, await crypto.subtle.importKey("raw", new TextEncoder().encode(word), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+const make = async (word, salt) => crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 3000000 }, await crypto.subtle.importKey("raw", new TextEncoder().encode(word), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
 async function open(key, data) {
   const zip = await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(16, 28) }, key, data.slice(28)), files = JSON.parse(await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
   const bytes = (n) => Uint8Array.from(atob(files[n]), (c) => c.charCodeAt(0)), text = (n) => new TextDecoder().decode(bytes(n)), name = (u) => new URL(u, document.baseURI).pathname.slice(new URL(".", document.baseURI).pathname.length);
