@@ -8,11 +8,8 @@ import { COLORS } from "./world.js";
 import { SoftParts, cage } from "./soft.js";
 import { Bay, deskShape } from "./bay.js";
 import { BuildView } from "./buildview.js";
+import { FINISHES } from "./finishes.js";
 
-export const FINISHES = {
-  "Black and silver": { dark: 0x171a20, light: 0xd5dbe4, ball: 0x3a4048, tip: 0x35b8c9, tube: 0x30353d },
-  "Mark III": { dark: 0x9e1218, light: 0xd4a238, ball: 0x2c3038, tip: 0xd4a238, tube: 0x5c0d12 },
-};
 const mats = {
   dark: new THREE.MeshStandardMaterial({ metalness: 0.45, roughness: 0.32 }),
   light: new THREE.MeshStandardMaterial({ metalness: 0.85, roughness: 0.3 }),
@@ -20,8 +17,12 @@ const mats = {
   tip: new THREE.MeshStandardMaterial({ metalness: 0.05, roughness: 0.6 }),
   tube: new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.75, side: THREE.DoubleSide }),
 };
-export function setFinish(name) { const f = FINISHES[name]; for (const k in f) mats[k].color.setHex(f[k]); }
-setFinish("Black and silver");
+const SURFACE = { dark: [0.45, 0.32], light: [0.85, 0.3] };
+export function setFinish(name) {
+  const f = FINISHES[name] || FINISHES["Black and silver"]; for (const k in mats) mats[k].color.setHex(f[k]);
+  for (const k in SURFACE) { mats[k].metalness = f.metal ?? SURFACE[k][0]; mats[k].roughness = f.rough ?? SURFACE[k][1]; }
+  mats.tip.emissive.setHex(f.tip); mats.tip.emissiveIntensity = f.glow || 0;
+}
 
 const xray = { clear: new THREE.MeshStandardMaterial({ color: 0x9fb4c8, transparent: true, opacity: 0.16, depthWrite: false }), collar: new THREE.MeshStandardMaterial({ color: 0xff9a3c, emissive: 0x7a3a00, roughness: 0.4 }) };
 const materialFor = (n) =>
@@ -109,7 +110,7 @@ class ArmView {
     for (const g of [this.fixed, this.head]) g.children.forEach((m) => { m.userData.mat ??= m.material; m.material = on ? xray.clear : m.userData.mat; });
     this.collar.traverse((m) => { if (m.isMesh) { m.userData.mat ??= m.material; m.material = on ? xray.collar : m.userData.mat; } });
   }
-  update(arm, showTube, cables) {
+  update(arm, showTube, cables, sleeve = 100) {
     this.collar.position.y += ((arm.grip > 0.02 || arm.gripGoal > 0.02 ? -0.0031 : 0) - this.collar.position.y) * 0.2; // slides to engage the clasp drive
     const key = arm.q.join();
     if (key !== this.lastQ) {
@@ -118,7 +119,7 @@ class ArmView {
       const b = arm.base; this.tube.update(arm.pose.points.map((p) => [p[0] - b.x, p[1] - b.y, p[2] - b.z]));
       this.lastQ = key;
     }
-    this.tube.mesh.visible = showTube; this.plates.forEach((p) => (p.visible = !showTube || cables)); this.soft.group.visible = this.soft.claw.visible = cables;
+    this.tube.mesh.visible = showTube; this.plates.forEach((p) => (p.visible = !showTube || cables || sleeve < 100)); this.soft.group.visible = this.soft.claw.visible = cables;
     this.wrist.rotation.y = arm.wrist * DEG;
     const a = clawAngles(arm.grip);
     for (const f of this.fingers) {
@@ -167,8 +168,10 @@ export class BenchView {
     this.sync();
   }
   setXray(on) { this.xray = on; this.arms.forEach((a) => a.setXray(on)); }
-  /** Tendons, motors and bands. The tube and the table top turn see-through so they show. */
-  setCables(on) { this.cables = on; this.bay.setOpen(on); mats.tube.transparent = on; mats.tube.opacity = on ? 0.2 : 1; mats.tube.depthWrite = !on; mats.tube.needsUpdate = true; Object.assign(this.top, { transparent: on, opacity: on ? 0.55 : 1, depthWrite: !on, needsUpdate: true }); for (const s of this.stands) { s.children[0].visible = !on; s.children[1].visible = on; } }
+  /** Tendons, motors and bands. The table top turns see-through so they show. */
+  setCables(on) { this.cables = on; this.bay.setOpen(on); Object.assign(this.top, { transparent: on, opacity: on ? 0.55 : 1, depthWrite: !on, needsUpdate: true }); for (const s of this.stands) { s.children[0].visible = !on; s.children[1].visible = on; } }
+  /** How solid the sleeve looks, 0 to 100. At 0 it is not drawn. */
+  setSleeve(v) { this.sleeve = v; const clear = v < 100; Object.assign(mats.tube, { opacity: v / 100, transparent: clear, depthWrite: !clear, needsUpdate: true }); }
   /** Show only one arm, or all four with null. */
   setSolo(index) { this.solo = index; this.arms.forEach((a, i) => { a.group.visible = this.stands[i].visible = index === null || i === index; }); }
   sync() {
@@ -191,7 +194,9 @@ export class BenchView {
     if ((this.build?.build ?? null) !== (this.world.build ?? null)) this.setBuild(this.world.build);
     this.bay.update(this.world.time);
     if (this.cables !== !!(this.world.tune.cables ?? true)) this.setCables(!!(this.world.tune.cables ?? true));
-    this.world.arms.forEach((a, i) => { this.arms[i].update(a, this.showTube, this.cables); this.rings[i].visible = i === active; this.rings[i].material.color.setHex(a.blocked ? 0xe5762a : 0x35b8c9); });
+    if (this.finish !== this.world.tune.finish) setFinish(this.finish = this.world.tune.finish);
+    const sleeve = this.world.tune.sleeve ?? 20; if (this.sleeve !== sleeve) this.setSleeve(sleeve);
+    this.world.arms.forEach((a, i) => { this.arms[i].update(a, this.showTube && sleeve > 0, this.cables, sleeve); this.rings[i].visible = i === active; this.rings[i].material.color.setHex(a.blocked ? 0xe5762a : 0x35b8c9); });
     if (this.build) return this.build.update((o, m) => this.turn(o, m));
     for (const o of this.world.objects) { const m = this.objects.get(o.id); m.position.set(o.pos.x, o.pos.y, o.pos.z); this.turn(o, m); }
   }

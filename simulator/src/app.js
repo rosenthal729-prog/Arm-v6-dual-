@@ -8,6 +8,7 @@ import { poseCommand, tendons } from "./kinematics.js";
 import { SECTION_MAX, TENDON } from "./config.js";
 import { BODY, motorAngles } from "./tension.js";
 import { clawAngles } from "./claw.js";
+import { FINISHES } from "./finishes.js";
 import { PARTS } from "./parts.js";
 import { parsePhrase } from "./voice.js";
 
@@ -60,6 +61,7 @@ export class App {
     this.say(this.gesture === "pinch" ? "Pinch and twist: the claw keeps its grip while it turns" : this.gesture ? `Claw ${g === "open" ? "open" : "closed"}` : "Gesture off");
   }
   preset(name) { const p = presetPose(name, this.arm); if (!p) return; this.manual(); this.gesture = null; if (p.q) this.arm.goal = p.q; if (p.grip !== undefined) this.setGrip(p.grip); if (p.wrist !== undefined) this.arm.wristGoal = p.wrist; }
+  nextFinish() { const l = Object.keys(FINISHES); change({ finish: l[(l.indexOf(settings.finish) + 1) % l.length] }); this.say(`Finish: ${settings.finish}`); }
   /** Light up one kind of part. Pass the same part again to turn it off. */
   showPart(id) { const p = PARTS.find((k) => k.id === id); if (!p || !this.view) return; const on = this.view.bay.show(id); if (on) change({ cables: true }); this.say(on ? `${p.name}: ${p.where}` : "Highlight off"); }
   get part() { return this.view?.bay.on || null; }

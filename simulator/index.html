@@ -27,7 +27,7 @@
     <ul id="log" aria-live="polite"></ul></section>
   <details open><summary>Presets and sections</summary>
     <div class="row three"><button data-preset="home">Home</button><button data-preset="reach">Reach</button><button data-preset="cbend">C-bend</button><button data-preset="scurve">S-curve</button><button data-preset="grip">Grip</button></div>
-    <div class="checks"><label class="check"><input id="demo" type="checkbox">Demo</label><label class="check"><input id="xray" type="checkbox">Collar x-ray</label><label class="check"><input id="tube" type="checkbox" checked>Arm tube</label></div>
+    <div class="checks"><label class="check"><input id="demo" type="checkbox">Demo</label><label class="check"><input id="xray" type="checkbox">Collar x-ray</label><label class="check"><input id="tube" type="checkbox" checked>Sleeve</label></div><div id="sleeve-slider"></div>
     <div id="section-sliders"></div></details>
   <details id="motors" open><summary>Motors and tendons</summary><label class="check"><input id="cables" type="checkbox">Show them</label>
     <div id="motor-sliders"></div><p id="load" class="soft gap"></p><p class="soft gap">Spool turn: <span id="turns"></span></p><p class="soft gap">Eight motors per arm sit in three tiers under the table and wind the tendons. Tendons turn orange as they pull harder.</p></details>
@@ -39,7 +39,7 @@
     <div class="row two"><button id="cal-open">Set open hand</button><button id="cal-closed">Set closed hand</button><button id="recal">Set table height</button><button id="floor">Reset floor</button></div><div class="row"><button id="tune-reset">Reset tuning</button></div></details>
   <details><summary>Talk</summary><form id="phrase-form" class="line"><input id="phrase" maxlength="200" placeholder="open claw" aria-label="Command" autocomplete="off"><button>Send</button></form>
     <div class="row"><button id="talk">Hold to talk</button></div><label class="check"><input id="read" type="checkbox">Read replies aloud</label><p id="talk-help" class="soft"></p><ul id="heard" aria-live="polite"></ul></details>
-  <details><summary>Sound and look</summary><div class="row"><button id="mute">Sound on</button></div><div id="sound-sliders"></div><label>Finish<select id="finish"><option>Black and silver</option><option>Mark III</option></select></label></details>
+  <details><summary>Sound and look</summary><div class="row"><button id="mute">Sound on</button></div><div id="sound-sliders"></div><label>Finish<select id="finish"></select></label></details>
   <details><summary>Recording</summary><div class="row"><button id="record">Record</button><button id="jsonl">Save JSONL</button><button id="csv">Save CSV</button></div><p id="rec-status" class="soft gap"></p></details>
   <details id="data"><summary>Pose data</summary><p id="pose"></p><dl id="tendons" aria-label="Tendon travel in millimetres"></dl><p class="soft">Tendon travel in mm. Positive is pulled in.</p><pre id="json"></pre><div class="row"><button id="copy">Copy JSON</button></div></details>
   <details><summary>Robot link</summary><label>Address<input id="ws-url" type="text" placeholder="wss://robot.example:81/" spellcheck="false" autocapitalize="off"></label>
