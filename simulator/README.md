@@ -21,7 +21,7 @@ Open the site in the Quest browser and choose **Enter VR** or **Passthrough**.
 - Bring your five fingertips together to close the claw, spread them to open it. **Set open** and **Set closed** save your own range.
 - Turn your hand to rotate the claw. Point at another arm for half a second to take it.
 - Controllers: hold the side button or use the sticks to move, side button and stick to twist, trigger for the claw, A for the next arm, X to talk.
-- The menu has six tabs: Tuning, Co-pilot, Manual, Motors, Parts and System. Press with a fingertip, or aim and pinch. Drag the bar on the table edge to change its height.
+- The menu has seven tabs: Play, Tuning, Co-pilot, Manual, Motors, Parts and System. Press with a fingertip, or aim and pinch. Drag the bar on the table edge to change its height.
 
 ## On the page
 
@@ -35,17 +35,50 @@ Under **Your arm**, choose **None** (or press 0, or say "hands off"). Your hands
 
 ## Autonomous mode
 
-**Autonomous** (co-pilot modes, or say "autonomous") runs all four arms without a person. Each arm stands at the middle of its own side of the table. They work through a loop of jobs: a tower of 4, twin towers, a ring of 6 and three pairs, clearing the table between jobs. `src/auto.js` plans from where the blocks are now, so moving a block by hand is fine. Only one arm works in the centre at a time. A failed grab is tried again, and a block that keeps failing is skipped.
+Pick **What they do** on the page, open the **Play** tab in the headset, or just say it:
+
+- **One thing you choose:** block patterns, any build, or any game.
+- **Surprise me:** something at random. Everything comes up once before anything repeats.
+- **Let the arms choose:** each arm names its favourite and the most votes win. This is a simple rule, not a mind: every arm starts with its own random likes, jobs that go smoothly are liked more, and anything done recently gets boring.
+
+**Next** skips to something else. A finished build is left on the table if you picked it yourself, a game starts again, and in the two mixed modes the arms move on after a few seconds. `src/director.js` holds all of this.
 
 Moving or picking an arm gives it to you while the other three carry on. Press **Autonomous** again to give it back, **Hold** to pause, or **E-stop** to stop all four. Sending motion to a robot is switched off when the mode starts.
 
+**Block patterns** are a tower of 4, twin towers, a ring, three pairs, a staircase, a triangle, a low wall, four corners and a tower, and a zigzag, with the table cleared in between. `src/auto.js` plans from where the blocks are now, so moving a block by hand is fine. A failed grab is tried again, and a block that keeps failing is skipped.
+
+## Games
+
+Chess, checkers, tic-tac-toe, nine men's morris, and fox and geese. Each side has two arms, and the others help only where those two cannot reach. A move takes about 12 seconds, so a full chess game lasts 25 minutes or more.
+
+**Play against the arms:** choose a side. Click a piece and then a square and the arms move it, point a controller at the squares, say "e2 to e4", or take an arm and put the piece there yourself. Taking an arm during a game also gives you that arm's side. If your arm is the only one that reaches a square, the arms ask you to make that move.
+
+- `src/chess.js` has the full rules, checked against the published move counts, and `src/boards.js` the other games and the search. The arms look 4 moves ahead in chess. They play a sensible casual game, not a strong one. Very long games are called on material, and in the two mixed modes a game between the arms ends that way after 10 minutes, so there is time for other things.
+- `src/play.js` moves the pieces. It compares where every piece is with where it should be, so a knocked piece is put back.
+- Squares are 16.5 mm, the size at which the claws clear both the stands and the pieces next door. Every piece has the same 6 mm handle, and its symbol is on top. Handles, and dimples that centre a piece on its square, are our additions.
+- Pieces stay upright when carried, and fallen pieces are not simulated.
+
 ## Build mode
 
-**Build an arm** lays out a fifth arm in 18 parts: base plate, 8 joint balls, 6 segment plates, middle plate, top plate and claw. The four arms put it together on a cradle in the middle, in about 90 seconds. A part locks by itself when it is within 6 mm of its place, turned within 15 degrees, and the part before it is in. The base and the middle plate can each go in first, so two arms work at once.
+**New arm** lays out a fifth arm in 18 parts: base plate, 8 joint balls, 6 segment plates, middle plate, top plate and claw. The four arms put it together on a cradle in the middle, in about 90 seconds. A part locks by itself when it is within 6 mm of its place, turned within 15 degrees, and the part before it is in. The base and the middle plate can each go in first, so two arms work at once.
 
-Take any arm to help. In **Command** mode the arms wait and you can build it all yourself. A part that can go in next shows as a glowing outline. Press **Build an arm** again to bring the blocks back.
+Take any arm to help. In **Command** mode the arms wait and you can build it all yourself. A part that can go in next shows as a glowing outline. Choose **Block patterns** to bring the blocks back.
 
 The orange pick-up tabs and the cradle are proposals. The claw cannot grip a 26 mm plate, so each plate and the claw get an 8 mm tab, which disappears once the part locks. Loose parts stay upright when set down. Screws, tendons and motors are left out. `src/build.js` holds the places, the lock distances and the order.
+
+**Small models** go together the same way, but with contact: claws, parts and stands stop each other, parts slide in against friction, and dropped parts land on what is below.
+
+| Model | Parts | Time | Printable one by another designer |
+|---|---|---|---|
+| Soma cube | 7 | 63 s | [Printables](https://www.printables.com/model/337367-soma-cube-3d-puzzle) |
+| Planetary gearbox, with 4 screws | 8 | 116 s | [Printables](https://www.printables.com/model/1458243-educational-model-of-planetary-gear) |
+| Windmill | 6 | 52 s | [Printables](https://www.printables.com/model/984474-modern-windmill) |
+| Toy truck | 10 | 91 s | [Printables](https://printables.com/model/388497-toy-truck) |
+| Greek temple | 11 | 88 s | [Printables](https://www.printables.com/model/476803-percy-jackson-and-the-olympians-classic-greek-temp) |
+| Lighthouse | 7 | 60 s | [CGTrader, paid](https://www.cgtrader.com/3d-print-models/games-toys/toy/lighthouse-kit-easy-3d-print-glueless) |
+| Castle | 15 | 98 s | |
+
+The links only show that such kits exist. The shapes here are our own, simplified and sized for the claws, with an orange handle on every loose part. Gear teeth are drawn but do not touch in the contact test. All forces and weights are estimates. `src/models.js` describes a model in a few lines, `src/fit.js` runs the fits, screws and teamwork, `src/contact.js` tests contact, and `src/modelview.js` draws it.
 
 ## Commands
 
@@ -55,7 +88,10 @@ The page exposes the co-pilot as `window.armSim`:
 armSim.command({ id: "t1", cmd: "stack", count: 3 });
 armSim.command({ cmd: "place", object: "cube-red", at: { x: 0, z: 0 } });  // metres from the bench centre
 armSim.command({ cmd: "set_mode", mode: "autonomous" });
-armSim.say("build an arm");
+armSim.command({ cmd: "autonomous", choose: "build:castle" });            // or "blocks", "random", "vote"
+armSim.command({ cmd: "autonomous", choose: "game:chess", you: "white" }); // leave out you, and the arms play each other
+armSim.command({ cmd: "move", from: "e2", to: "e4" });
+armSim.say("play checkers");
 armSim.command({ cmd: "stop_all" });
 armSim.state(); armSim.results(); armSim.pose();
 addEventListener("arm-result", (e) => console.log(e.detail));

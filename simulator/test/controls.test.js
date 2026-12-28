@@ -51,3 +51,11 @@ test("recording keeps 30 frames a second and the earlier CSV columns", () => {
 });
 test("saved settings are checked", () => { const s = clean({ open: 32, closed: 45, maxClamp: 900, hand: "x", scale: "3" }); assert.equal(s.maxClamp, 100); assert.ok(s.open - s.closed >= 8); assert.equal(s.hand, "right"); assert.equal(s.scale, 3); });
 test("robot messages carry both sections", () => { const { app } = make(), m = messages(app.arm); assert.equal(m[0].cmd, "set_pose"); assert.ok(m[0].lower && m[0].upper); });
+test("a game: your own arm picks up a pawn, puts it down, and the bots answer", () => {
+  const { world, app, run } = make(); app.sides = 1; app.choose("game:chess"); const b = world.build, pawn = b.on(15), to = b.game.cells[31]; run(3); app.setActive(0);
+  const go = (x, y, z) => { for (let k = 0; k < 20; k++) { app.driveTo({ x, y, z }); run(0.2); } run(4, () => Math.hypot(...[x, y, z].map((v, i) => v - app.arm.pose.tip[i])) < 0.0008); }; app.preset("home"); run(3); go(0.08, 0.12, 0); go(pawn.pos.x, 0.055, pawn.pos.z); go(pawn.pos.x, 0.02, pawn.pos.z); app.setGrip(1); run(2, () => app.arm.holding); assert.equal(app.arm.holding, pawn.id);
+  go(pawn.pos.x, 0.055, pawn.pos.z); go(to.x, 0.055, to.z); go(to.x, 0.0205, to.z); app.setGrip(0); run(2); assert.equal(b.moves[0], "h2-h4"); go(to.x, 0.06, to.z); app.preset("home"); run(60, () => b.moves.length === 2 && !b.astray().length); assert.equal(b.moves.length, 2); assert.ok(b.mine()); assert.equal(app.auto.mine, 0);
+});
+test("the menu: pick something, then something else, and back to blocks", () => {
+  const { world, app, run } = make(); app.choose("build:castle"); assert.equal(world.build.kit.id, "castle"); run(5); app.choose("game:morris"); assert.equal(world.build.game.id, "morris"); run(5); app.setActive(2); assert.equal(world.build.sides[-1], "you"); app.release(); assert.equal(world.build.sides[-1], "arms"); app.choose("blocks"); assert.equal(world.build, null); run(20); assert.ok(app.auto.on); app.choose("random"); assert.ok(app.director.roaming); app.modes.set("command"); assert.ok(!app.auto.on);
+});

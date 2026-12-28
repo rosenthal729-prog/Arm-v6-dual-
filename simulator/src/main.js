@@ -14,6 +14,8 @@ import { SECTION_MAX, TENDON } from "./config.js";
 import { poseCommand, sections, tendons } from "./kinematics.js";
 import { FINISHES } from "./finishes.js";
 import { MISSING, PARTS, total } from "./parts.js";
+import { ACTIVITIES, ROAM } from "./director.js";
+import { LOOKS_LIKE } from "./models.js";
 import "./style.css";
 
 const $ = (id) => document.getElementById(id), all = (s) => document.querySelectorAll(s);
@@ -68,10 +70,12 @@ canvas.addEventListener("pointerdown", (e) => {
   if (renderer.xr.isPresenting || e.button) return; cast(e);
   const away = ray.ray.distanceToPoint(handle.position), touch = e.pointerType === "touch" ? 0.02 : 0.012;
   if (!app.free && away < touch) { camera.getWorldDirection(plane.normal); plane.setFromNormalAndCoplanarPoint(plane.normal, handle.position); ray.ray.intersectPlane(plane, hit); drag = handle.position.clone().sub(hit); orbit.enabled = false; canvas.setPointerCapture(e.pointerId); return; }
-  const h = ray.intersectObject(bench.group, true).find((k) => k.object.parent.visible); if (h?.object.userData.arm !== undefined && (app.free || h.object.userData.arm !== app.active)) drag = { pick: h.object.userData.arm, x: e.clientX, y: e.clientY };
+  const h = ray.intersectObject(bench.group, true).find((k) => k.object.parent.visible);
+  if (h && h.object.userData.arm === undefined && world.build?.game) { const c = bench.build.pick?.(ray) ?? -1; if (c >= 0) drag = { pick: -1, cell: c, x: e.clientX, y: e.clientY }; return; }
+  if (h?.object.userData.arm !== undefined && (app.free || h.object.userData.arm !== app.active)) drag = { pick: h.object.userData.arm, x: e.clientX, y: e.clientY };
 }, true);
 canvas.addEventListener("pointermove", (e) => { if (!drag || drag.pick !== undefined) return; cast(e); if (ray.ray.intersectPlane(plane, hit)) { const p = hit.add(drag); app.driveTo({ x: p.x, y: p.y, z: p.z }); } });
-const drop = (e) => { if (drag?.pick !== undefined && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) app.setActive(drag.pick); drag = null; if (!renderer.xr.isPresenting) orbit.enabled = true; };
+const drop = (e) => { if (drag?.pick !== undefined && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) { if (drag.cell !== undefined) app.pickSquare(drag.cell); else app.setActive(drag.pick); } drag = null; if (!renderer.xr.isPresenting) orbit.enabled = true; };
 canvas.addEventListener("pointerup", drop); canvas.addEventListener("pointercancel", drop);
 addEventListener("pointerdown", () => sound.unlock()); addEventListener("keydown", () => sound.unlock());
 
@@ -93,7 +97,7 @@ const click = (id, f) => ($(id).onclick = f);
 all("[data-arm]").forEach((b) => (b.onclick = () => (b.dataset.arm === "none" ? app.release() : app.setActive(+b.dataset.arm)))); all("[data-own]").forEach((b) => (b.onclick = () => app.modes.toggle(+b.dataset.own)));
 all("[data-count]").forEach((b) => (b.onclick = () => app.modes.count(+b.dataset.count))); all("[data-mode]").forEach((b) => (b.onclick = () => app.modes.set(b.dataset.mode)));
 all("[data-gesture]").forEach((b) => (b.onclick = () => app.setGesture(b.dataset.gesture))); all("[data-preset]").forEach((b) => (b.onclick = () => app.preset(b.dataset.preset))); all("[data-layout]").forEach((b) => (b.onclick = () => app.setLayout(b.dataset.layout)));
-click("stack3", () => app.command({ cmd: "stack", count: 3 })); click("stack4", () => app.command({ cmd: "stack", count: 4 })); click("join", () => app.modes.join()); click("ready", () => app.modes.ready()); click("hold", () => app.modes.hold()); click("pass", () => app.modes.pass()); click("stop", () => app.modes.stop()); click("reset", () => app.reset());
+click("stack3", () => app.command({ cmd: "stack", count: 3 })); click("stack4", () => app.command({ cmd: "stack", count: 4 })); click("join", () => app.modes.join()); click("ready", () => app.modes.ready()); click("hold", () => app.modes.hold()); click("pass", () => app.handOff()); click("share", () => app.carryTogether()); click("stop", () => app.modes.stop()); click("reset", () => app.reset());
 click("record", () => app.toggleRecord()); click("jsonl", () => app.export("jsonl")); click("csv", () => app.export("csv")); click("cal-open", () => xr.calibrate("open")); click("cal-closed", () => xr.calibrate("closed")); click("tune-reset", () => app.resetTuning()); click("floor", () => xr.resetFloor?.() ?? xr.drive.drop()); click("recal", () => xr.recalibrate());
 click("mute", () => change({ muted: !settings.muted })); click("copy", () => navigator.clipboard?.writeText(app.json()).then(() => app.say("Copied")).catch(() => app.say("Copy was blocked")));
 $("demo").onchange = (e) => app.setDemo(e.target.checked); $("xray").onchange = (e) => app.setXray(e.target.checked); $("tube").onchange = (e) => (bench.showTube = e.target.checked); $("cables").onchange = (e) => change({ cables: e.target.checked }); $("tilt").onchange = (e) => change({ tilt: e.target.checked }); $("read").onchange = (e) => change({ readAloud: e.target.checked }); $("finish").append(...Object.keys(FINISHES).map((n) => new Option(n))); $("finish").onchange = (e) => change({ finish: e.target.value });
@@ -106,7 +110,9 @@ $("part-rows").append(...PARTS.map((p) => {
   top.append(el("b", p.name), el("b", money(p.buy * p.price))); b.append(top, el("small", `Buy ${p.buy} at ${money(p.price)}. ${p.count ? `${p.count} in the design, ${p.where}` : `For the ${p.where}`}.`), el("small", `${p.size}${unit}${note}`)); li.append(b, a); return li;
 }));
 $("parts-total").textContent = `${PARTS.length} parts, ${money(total())} for four arms and the computer.`; $("parts-missing").append(...MISSING.map((t) => el("li", t)));
-click("build", () => app.toggleBuild());
+const menu = $("activity"), group = (label, list) => { const g = document.createElement("optgroup"); g.label = label; g.append(...list.map(([v, t]) => new Option(t, v))); return g; }, kinds = (k) => ACTIVITIES.filter((a) => a.kind === k).map((a) => [a.id, a.title]);
+menu.append(group("Mix it up", Object.entries(ROAM)), group("Blocks", kinds("blocks")), group("Build", kinds("build")), group("Play", kinds("game"))); menu.onchange = () => { app.choose(menu.value); if (menu.value.startsWith("game:")) { orbit.target.set(0, 0, 0.01); camera.position.set(0.2, 0.44, 0.26); } menu.blur(); }; click("next", () => app.director.next());
+all("[data-side]").forEach((b) => (b.onclick = () => app.setSides(b.dataset.side === "arms" ? "arms" : +b.dataset.side)));
 click("under", () => { app.setLayout("bench"); change({ cables: true }); orbit.maxPolarAngle = 2.6; orbit.target.set(0, -0.06, 0); camera.position.set(0.42, -0.02, 0.62); });
 
 const slider = (id, label, range, get, set, show) => {
@@ -128,6 +134,14 @@ for (const id in groups) $(id).append(...groups[id].map((s) => s.el));
 window.armSim = { command: (c) => app.command(c), say: (t) => app.phrase(t), state: () => ({ ...copilot.state(), mode: app.modes.mode, estop: app.modes.estop, copilotArms: app.modes.arms().map((a) => a.index + 1) }), pose: (i = app.active) => poseCommand(world.arms[i].q, null), results: () => copilot.results.slice() };
 
 const press = (sel, key, on) => all(sel).forEach((b) => b.setAttribute("aria-pressed", on(b.dataset[key]))), set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+/** One or two lines on what the arms are doing and what you can do about it. */
+function note() {
+  const b = world.build, { on, mine } = app.auto, D = app.director, roam = D.choice === "random" ? " Then something else, picked at random." : D.choice === "vote" ? " When it is done, the arms vote on what comes next." : "";
+  if (!on) return b?.game ? "Press Autonomous to carry on with the game." : b ? "Bring a part to its glowing place and it locks by itself. Press Autonomous to let the arms carry on." : "Pick what the arms do, or press Autonomous. All four arms then work without you.";
+  if (b?.game) return Object.values(b.sides).includes("you") ? `${b.game.note} Click a piece and then a square, and the arms move it. Or take an arm and move it yourself.` : `${b.game.note} Each side has two arms. Choose a side to play against them.${roam}`;
+  if (mine !== null) return `You have arm ${mine + 1}. Press Autonomous to give it back.`;
+  return `${b ? `${b.kit.note || `The arms are putting ${b.kit.title} together.`} Move or pick an arm to help.` : "The arms go from one block pattern to the next."}${roam}`;
+}
 function hud() {
   const a = app.arm, m = app.modes; set("status", app.status());
   press("[data-arm]", "arm", (v) => (v === "none" ? app.free : !app.free && +v === app.active)); press("[data-own]", "own", (v) => m.uses(+v)); press("[data-count]", "count", (v) => m.arms().length === +v); press("[data-mode]", "mode", (v) => v === m.mode && !m.estop); press("[data-gesture]", "gesture", (v) => v === app.gesture); press("[data-layout]", "layout", (v) => v === app.layout);
@@ -137,9 +151,10 @@ function hud() {
   set("mute", settings.muted ? "Sound off" : "Sound on"); set("record", app.recorder.on ? "Pause" : "Record"); set("rec-status", app.recorder.status);
   const s = sections(a.q); set("pose", `Lower ${deg(s[0].bend)} toward ${deg(s[0].dir)}, upper ${deg(s[1].bend)} toward ${deg(s[1].dir)}`);
   if ($("motors").open) { const l = app.load(); set("load", `Hardest pull: ${l.id}, ${l.pull.toFixed(1)} N. The busiest motor is at ${Math.round(l.share * 100)}% of its limit.`); set("turns", l.turns.map((v, i) => `${TENDON.list[i][0]} ${Math.round(v)}°`).join(", ")); }
-  const bd = world.build; $("build").setAttribute("aria-pressed", !!bd); set("reset", bd ? "Start over" : "Reset blocks");
+  const bd = world.build, game = bd?.game; if (document.activeElement !== menu) menu.value = app.director.choice; $("sides").hidden = !game; if (game) all("[data-side]").forEach((b) => { const s = b.dataset.side; if (s !== "arms") set(b.id, `You: ${game.sides[s].replace("the ", "")}`); b.setAttribute("aria-pressed", s === "arms" ? !Object.values(bd.sides).includes("you") : bd.sides[s] === "you"); });
+  set("pass", bd ? "Hand off" : "Pass block"); $("share").disabled = !bd?.contact || !!game; $("pass").disabled = !!game; set("reset", bd ? "Start over" : "Reset blocks");
   press("[data-part]", "part", (v) => v === app.part);
-  set("auto-note", !app.auto.on && bd ? "Bring a part to its glowing place and it locks by itself. Press Autonomous to let the arms carry on." : app.auto.on && bd && app.auto.mine === null ? "The arms are putting the new arm together. Move or pick an arm to help. Press Build an arm again to bring the blocks back." : !app.auto.on ? "Autonomous runs all four arms without you, one building job after another." : app.auto.mine === null ? "All four arms are working on their own. Move or pick an arm to take it over." : `You have arm ${app.auto.mine + 1}. Press Autonomous to give it back.`);
+  set("auto-note", note()); const link = LOOKS_LIKE[bd?.kit.id], look = $("looks"); look.hidden = !link; if (link) look.firstElementChild.href = link;
   if ($("data").open) { $("tendons").innerHTML = tendons(a.q).map((t) => `<div><dt>${t.id}</dt><dd>${t.mm.toFixed(1)}</dd></div>`).join(""); set("json", app.json()); }
 }
 function resize() { if (renderer.xr.isPresenting) return; const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.fov = camera.aspect < 1 ? 52 : 38; camera.updateProjectionMatrix(); }

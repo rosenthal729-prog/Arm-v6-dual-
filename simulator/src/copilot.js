@@ -72,6 +72,8 @@ export class Copilot {
     const s = solveDown(this.world.toBase(arm, { x: p.x, y, z: p.z }));
     return s.error < 0.0008 && s.tilt < 20 ? s : null;
   }
+  /** Bends that put the claw, pointing down, at a point. Null when it is out of reach. */
+  reachableAt(arm, p) { const s = solveDown(this.world.toBase(arm, p)); return s.error < 0.004 ? s.q : null; }
   /** Pick the free arm that can reach both the block and the target with the least tilt. */
   chooseArm(o, at, topY, skip) {
     let best = null;
@@ -135,12 +137,13 @@ export class Copilot {
     if (!arm) return this.fail(job, `no free arm can reach ${o.id} and the target`);
     job.arm = arm; job.object = o; job.top = top; job.clock = 0;
     const pick = () => ({ x: o.pos.x, y: o.pos.y - TIP_BELOW, z: o.pos.z });
+    const wide = o.open ?? 0; // beside other pieces the claw only opens as far as it needs
     const drop = { x: job.at.x, y: top + o.height / 2 - TIP_BELOW + 0.0006, z: job.at.z };
     job.steps = [
       { name: "curl", curl: true },
       { name: "turn", zone: () => o.pos, turn: () => o.pos },
-      { name: "approach", at: () => ({ ...pick(), y: pick().y + CARRY }), grip: 0, align: true },
-      { name: "descend", at: pick, grip: 0, align: true, slow: true },
+      { name: "approach", at: () => ({ ...pick(), y: pick().y + CARRY }), grip: wide, align: true },
+      { name: "descend", at: pick, grip: wide, align: true, slow: true },
       { name: "close", at: pick, grip: 1, until: () => arm.holding === o.id, limit: 2 },
       { name: "lift", at: () => ({ x: job.from.x, y: Math.max(job.from.y, drop.y) + CARRY, z: job.from.z }), slow: true, hold: true },
       { name: "curl", curl: true, hold: true },
@@ -148,7 +151,7 @@ export class Copilot {
       { name: "carry", at: () => ({ ...drop, y: drop.y + CARRY }), square: true, hold: true },
       { name: "lower", at: () => drop, square: true, slow: true, hold: true },
       { name: "settle", at: () => drop, square: true, wait: 0.25, hold: true },
-      { name: "open", at: () => drop, grip: 0, until: () => arm.grip < 0.02, limit: 2 },
+      { name: "open", at: () => drop, grip: wide, until: () => arm.grip < wide + 0.02, limit: 2 },
       { name: "retreat", at: () => ({ ...drop, y: drop.y + CARRY }), slow: true },
       { name: "check", check: true },
     ];
@@ -164,7 +167,7 @@ export class Copilot {
       }
       s.granted = true; job.clock = 0;
     }
-    if (s.hold && (o.locked ?? null) !== null) { while (job.steps[0].name !== "open") job.steps.shift(); job.clock = 0; return; } // it locked early
+    if (s.hold && s.name !== "open" && (o.locked ?? null) !== null) { while (job.steps[0].name !== "open") job.steps.shift(); job.clock = 0; return; } // it locked early
     if (s.hold && arm.holding !== o.id) return this.retry(job, `dropped ${o.id}`);
     if (s.check) {
       const e = Math.hypot(o.pos.x - job.at.x, o.pos.z - job.at.z) * 1000, dy = Math.abs(o.pos.y - (job.top + o.height / 2)) * 1000;
@@ -207,6 +210,7 @@ export class Copilot {
     if (s.square) { const e = wrap(-o.yaw * 4) / 4; arm.wristGoal = arm.wrist + this.wristSign(arm) * e; }
 
     const t = arm.pose.tip, near = Math.hypot(t[0] - goal.x, t[1] - goal.y, t[2] - goal.z);
+    if (s.loose) return void (near < 0.0012 && squared0(s) ? (job.steps.shift(), job.clock = 0) : job.clock > 9 && this.retry(job, arm.blocked ? `${s.name}: blocked by ${arm.blocked}` : `${s.name} timed out`));
     const aligned = !s.align || w.yawError(arm, o) < 2, squared = s.face ? Math.abs(s.face()) < 2 : !s.square || Math.abs(wrap(o.yaw * 4) / 4) < 2;
     let done = near < (s.name === "approach" || s.name === "retreat" || s.name === "lift" || s.name === "carry" ? 0.002 : 0.0006) && aligned && squared;
     if (s.until) done = s.until();
@@ -225,4 +229,5 @@ export class Copilot {
     this.log({ id: job.cmd.id, cmd: job.cmd.cmd, status: "retrying", reason });
   }
 }
+const squared0 = (s) => !s.face || Math.abs(s.face()) < 3;
 export { BENCH };

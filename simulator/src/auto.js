@@ -15,6 +15,11 @@ export const PLANS = Object.freeze([
   { name: "Twin towers", spots: [spot(0.027, 0, 3), spot(-0.027, 0, 3)] }, spread,
   { name: "Ring of 6", spots: ring(6, 0.036, 1) }, spread,
   { name: "Three pairs", spots: ring(3, 0.03, 2, 0.75) }, spread,
+  { name: "Staircase", spots: [spot(-0.03, 0, 1), spot(0, 0, 2), spot(0.03, 0, 3)] }, spread,
+  { name: "Triangle", spots: [...ring(3, 0.036, 1), ...ring(3, 0.018, 1, 0.5)] }, spread,
+  { name: "Low wall", spots: [spot(0, -0.03, 2), spot(0, 0, 2), spot(0, 0.03, 2)] }, spread,
+  { name: "Four corners and a tower", spots: [...ring(4, 0.04, 1, 0.5), { x: 0, z: 0, n: 2 }] }, spread,
+  { name: "Zigzag", spots: [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((k, i) => spot(k * 0.017, i % 2 ? 0.012 : -0.012, 1)) }, spread,
 ]);
 const NEAR = 0.004;
 const DIRS = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].flatMap((c) => [-1, 0, 1].map((d) => [a, b, c, d])))).filter((d) => d.some(Boolean)).map((d) => d.map((v) => v / Math.hypot(...d)));
@@ -74,7 +79,7 @@ export class Autonomy {
     this.sweep();
     this.lanes.forEach((l, i) => { if (i !== this.mine && (this.turn + i) % 2 === 0 && !this.unhook(l, w.arms[i], dt * 2)) l.update(dt * 2); }); // half the arms each step keeps headsets smooth
     if ((this.pause -= dt) > 0) return; this.pause = 0.15;
-    let busy = this.goal.size; for (let i = 0; i < 4; i++) if (i !== this.mine && !this.goal.has(i) && !this.lanes[i].job && !w.arms[i].holding && this.assign(i)) busy++;
+    let busy = this.goal.size; for (let i = 0; i < 4; i++) if (i !== this.mine && !this.goal.has(i) && !this.lanes[i].job && (!w.arms[i].holding || this.mayHold) && this.assign(i)) busy++;
     if (busy) { this.stuck = 0; return; }
     if (w.arms.some((a) => a.resting)) return;
     this.idle();

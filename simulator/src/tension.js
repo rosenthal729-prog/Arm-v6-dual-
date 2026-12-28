@@ -25,6 +25,10 @@ function energy(q) {
   own += BODY.clawMass * (f.cap[1] + f.axis[1] * BODY.clawCentre);
   return [own * G * 1000, (f.tip[1] - f.axis[1] * CLAW.cupDepth * 0.5) * G * 1000];
 }
+/** Torque that a push on the fingertips puts on the arm. force: [x, y, z] in newtons, in world directions. */
+export function pushTorque(q, force) {
+  const h = 0.5; return q.map((_, i) => { const a = q.slice(), b = q.slice(); a[i] += h; b[i] -= h; const p = forward(a).tip, m = forward(b).tip; return (force[0] * (p[0] - m[0]) + force[1] * (p[1] - m[1]) + force[2] * (p[2] - m[2])) * 1000 / (2 * h * DEG); });
+}
 /** Torque of gravity on [lower pitch, lower yaw, upper pitch, upper yaw]: [own weight, per held kg]. */
 export function gravity(q) {
   const own = [], held = [], h = 0.5;
@@ -43,6 +47,7 @@ export function hang(arm, object, tune, dt) {
   const load = object ? object.mass ?? LOAD[object.kind] ?? 0 : 0, tau = arm.weight[0].map((v, i) => v + arm.weight[1][i] * load);
   // The controller knows the weight and pulls a little harder to hold it up. It takes a moment to notice a new load.
   arm.trimmed = arm.trimmed ? arm.trimmed.map((v, i) => v + (tau[i] - v) * Math.min(1, dt * 8)) : tau.slice();
+  if (arm.push) pushTorque(arm.drive, arm.push).forEach((v, i) => { tau[i] += v; }); // the controller does not expect this one, so the arm gives a little
   const k = LINE, a = 2 * k * BODY.radius ** 2, t = arm.trimmed;
   const lead = [0, 0, 0, 0]; for (const x of [0, 1]) { lead[x] = -(t[x] - t[x + 2]) / a; lead[x + 2] = -(2 * t[x + 2] - t[x]) / a; }
   const pace = arm.drive.map((v, i) => ((v - arm.was[i]) * DEG) / dt); arm.was = arm.drive.slice(); // the motors brake the arm relative to their own motion

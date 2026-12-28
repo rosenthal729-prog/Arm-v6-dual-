@@ -1,9 +1,10 @@
-// The floating headset menu: a chip that opens into six tabs, drawn on a canvas.
+// The floating headset menu: a chip that opens into seven tabs, drawn on a canvas.
 import * as THREE from "three";
 import { settings, change, RANGE } from "./settings.js";
 import { SECTION_MAX, TENDON } from "./config.js";
 import { PARTS, total } from "./parts.js";
 import { MODES } from "./modes.js";
+import { ACTIVITIES } from "./director.js";
 
 export const SIZE = { w: 0.34, h: 0.46, px: 740, py: 1001 };
 const M = 24, GAP = 10, ROW = 66, HEAD = 92, cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -27,6 +28,12 @@ export class Panel {
         ...Array.from({ length: PER }, (_, i) => [b(`part${i}`, () => { const p = part(i); return p ? `${p.count ? `${p.count} x ` : ""}${p.name}` : ""; }, () => part(i) && a.showPart(part(i).id), () => !!part(i) && a.part === part(i).id)]),
         [b("prev", "Back", () => { this.page = (this.page + pages - 1) % pages; }), info(() => `${this.page + 1} of ${pages}, $${total().toFixed(0)}`), b("next", "More", () => { this.page = (this.page + 1) % pages; })],
       ],
+      play: [
+        [b("random", "Surprise me", () => a.choose("random"), () => a.director.choice === "random"), b("vote", "Arms choose", () => a.choose("vote"), () => a.director.choice === "vote")],
+        ...ACTIVITIES.reduce((out, t, i) => { if (i % 3 === 0) out.push([]); out.at(-1).push(b(t.id, t.short, () => a.choose(t.id), () => a.auto.on && a.director.now === t.id)); return out; }, []),
+        ["arms", 1, -1].map((s) => b(`side${s}`, () => (s === "arms" ? "Arms play" : `You: ${(a.world.build?.game?.sides[s] || (s > 0 ? "first" : "second")).replace("the ", "")}`), () => a.setSides(s), () => { const g = a.world.build?.game && a.world.build.sides; return s === "arms" ? (g ? !Object.values(g).includes("you") : a.sides === "arms") : g ? g[s] === "you" : a.sides === s; })),
+        [b("auto", () => (!a.auto.on ? "Start" : m.held ? "Carry on" : "Pause"), () => (a.auto.on ? m.hold() : m.set("autonomous")), () => a.auto.on && !m.held), b("next", "Next", () => a.director.next())],
+      ],
       tuning: [
         [tune("motionScale", "Movement", (v) => `${v.toFixed(2)}x`)], [tune("sensitivity", "Claw sensitivity", (v) => `${v.toFixed(2)}x`)], [tune("damping", "Smoothing", (v) => v.toFixed(2))], [tune("maxClamp", "Max clamp", (v) => `${v}%`)],
         [tune("closed", "Closed distance", (v) => `${v} mm`)], [tune("open", "Open distance", (v) => `${v} mm`)], [tune("height", "Table height", (v) => `${v.toFixed(2)} m`)],
@@ -38,8 +45,8 @@ export class Panel {
         arms("own", (i) => () => `${i + 1} ${m.owner(i)}`, (i) => m.toggle(i), (i) => m.uses(i)),
         [0, 1, 2, 3, 4].map((n) => b(`count${n}`, `${n} arm${n === 1 ? "" : "s"}`, () => m.count(n), () => m.arms().length === n)),
         [b("stack3", "Stack 3", () => a.command({ cmd: "stack", count: 3 })), b("stack4", "Stack 4", () => a.command({ cmd: "stack", count: 4 }))],
-        ...[MODES.slice(0, 2), MODES.slice(2, 4), MODES.slice(4)].map((r) => [...r.map((k) => b(k, cap(k), () => m.set(k), () => m.mode === k && !m.estop)), ...(r.length === 1 ? [b("build", "Build an arm", () => a.toggleBuild(), () => !!a.world.build)] : [])]),
-        [b("join", "Join (wave)", () => m.join()), b("ready", "Home / ready", () => m.ready())], [b("hold", "Hold", () => m.hold(), () => m.held), b("pass", "Pass block", () => m.pass())],
+        ...[MODES.slice(0, 2), MODES.slice(2, 4), MODES.slice(4)].map((r) => [...r.map((k) => b(k, cap(k), () => m.set(k), () => m.mode === k && !m.estop)), ]),
+        [b("join", "Join (wave)", () => m.join()), b("ready", "Home / ready", () => m.ready())], [b("hold", "Hold", () => m.hold(), () => m.held), b("pass", () => (a.world.build ? "Hand off" : "Pass block"), () => a.handOff()), b("share", "Carry together", () => a.carryTogether())],
         [b("estop", "E-stop / release", () => m.stop(), null, true)],
       ],
       manual: [
@@ -70,7 +77,7 @@ export class Panel {
     const W = SIZE.px - 2 * M, place = (list, y, h = ROW) => { const w = (W - GAP * (list.length - 1)) / list.length; list.forEach((c, i) => (c.rect = [M + i * (w + GAP), y, w, h])); return list; };
     this.tabs = {}; const rows = this.rows();
     this.chip = { id: "chip", label: () => (this.open ? "Close" : "Menu"), run: () => { this.open = !this.open; }, rect: [SIZE.px - M - 130, 16, 130, 60] };
-    const tabs = place(["tuning", "copilot", "manual", "motors", "parts", "system"].map((t) => ({ id: `tab-${t}`, label: t === "copilot" ? "Co-pilot" : cap(t), run: () => { this.tab = t; }, on: () => this.tab === t })), HEAD + 6, 58);
+    const tabs = place(["play", "tuning", "copilot", "manual", "motors", "parts", "system"].map((t) => ({ id: `tab-${t}`, label: t === "copilot" ? "Co-pilot" : cap(t), run: () => { this.tab = t; }, on: () => this.tab === t })), HEAD + 6, 58);
     for (const t in rows) { let y = HEAD + 80; this.tabs[t] = [this.chip, ...tabs, ...rows[t].flatMap((r) => { const p = place(r, y); y += ROW + GAP + (r[0].slider ? 6 : 2); return p; })]; }
   }
   get controls() { return this.open ? this.tabs[this.tab] : [this.chip]; }

@@ -8,6 +8,7 @@ import { COLORS } from "./world.js";
 import { SoftParts, cage } from "./soft.js";
 import { Bay, deskShape } from "./bay.js";
 import { BuildView } from "./buildview.js";
+import { GameView } from "./gameview.js";
 import { FINISHES } from "./finishes.js";
 
 const mats = {
@@ -187,7 +188,7 @@ export class BenchView {
   }
   /** Swap between the blocks and the parts of the new arm. */
   setBuild(build) {
-    this.build?.dispose(); this.build = build && new BuildView(build, this.rig); if (this.build) this.group.add(this.build.group);
+    this.build?.dispose(); this.build = build && (build.game ? new GameView(build) : new BuildView(build, this.rig)); if (this.build) this.group.add(this.build.group);
     for (const m of [...this.objects.values(), this.mat, this.cross]) m.visible = !build;
   }
   update(active) {
@@ -200,9 +201,9 @@ export class BenchView {
     if (this.build) return this.build.update((o, m) => this.turn(o, m));
     for (const o of this.world.objects) { const m = this.objects.get(o.id); m.position.set(o.pos.x, o.pos.y, o.pos.z); this.turn(o, m); }
   }
-  /** Turn a drawn object with the claw that holds it, or keep it upright. */
+  /** Turn a drawn object with the claw that holds it, or keep it upright. Fitted parts always stay upright, as in the contact test. */
   turn(o, m) {
-      if (o.heldBy === null) { m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.yaw * DEG); m.userData.rel = null; }
+      if (o.heldBy === null || this.world.build?.contact) { m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.yaw * DEG); m.userData.rel = null; }
       else {
         const q = this.clawQuaternion(this.world.arms[o.heldBy]);
         m.userData.rel ??= q.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.yaw * DEG));

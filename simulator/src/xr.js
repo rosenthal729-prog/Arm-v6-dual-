@@ -40,6 +40,7 @@ export class XRControl {
     if (n.source && !n.source.hand) { // a controller ray on another arm takes that arm
       this.aimRay(n); const hit = this.ray.intersectObject(this.bench.group, true).find((h) => h.object.visible); const a = hit?.object.userData.arm;
       if (a !== undefined && (this.app.free || a !== this.app.active)) { n.eaten = true; this.app.setActive(a); return; }
+      if (a === undefined && this.world.build?.mine?.() && !this.app.arm.holding) { const c = this.bench.build.pick(this.ray); if (c >= 0) { n.eaten = true; this.app.pickSquare(c); return; } } // your move in a game
     }
     if (n.source?.hand && n.source.handedness !== settings.hand && this.listener.supported) { n.talk = true; this.listener.start(); }
   }
