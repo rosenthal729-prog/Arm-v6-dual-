@@ -16,7 +16,7 @@ test("spools clear each other, the motors and the electronics", () => {
   spools.forEach((a, i) => { spools.slice(i + 1).forEach((b) => assert.ok(Math.abs(a.y - b.y) > 0.01 || Math.hypot(a.x - b.x, a.z - b.z) > a.r + b.r + 0.0005, `${a.part} ${b.part}`)); for (const p of placements()) assert.ok(discBox(a, p) > 0.0005, `${a.part} ${p.part} ${p.arm} ${discBox(a, p)}`); });
 });
 test("everything under the desk fits inside the tray", () => {
-  for (const p of placements().filter((p) => p.y < 0 && p.part !== "clamp")) { for (const [x, z] of corners(p)) assert.ok(Math.max(Math.abs(x), Math.abs(z)) < TRAY.half - TRAY.wall, `${p.part} ${x} ${z}`); assert.ok(p.y - p.h / 2 >= TRAY.floor - 1e-9 && p.y + p.h / 2 < -0.012, `${p.part} height`); }
+  for (const p of placements().filter((p) => p.y < 0)) { for (const [x, z] of corners(p)) assert.ok(Math.max(Math.abs(x), Math.abs(z)) < TRAY.half - TRAY.wall, `${p.part} ${x} ${z}`); assert.ok(p.y - p.h / 2 >= TRAY.floor - 1e-9 && p.y + p.h / 2 < -0.012, `${p.part} height`); }
   for (const s of spools) assert.ok(Math.max(Math.abs(s.x), Math.abs(s.z)) + s.r < TRAY.half - TRAY.wall);
 });
 test("tendon lines run clear of each other, the spools and the motors, and leave their spool at a tangent", () => {
@@ -28,6 +28,6 @@ test("tendon lines run clear of each other, the spools and the motors, and leave
 });
 test("the arms stand further apart than before, with everything counted", () => {
   assert.ok(2 * BENCH.armOffset > 0.13); const n = (id) => placements().filter((p) => p.part === id).length;
-  for (const p of PARTS) if (["servo", "psu", "estop", "clamp", "esp32", "pca", "drv", "ina", "shunt", "buck", "cap", "holder", "fuse", "jetson", "nvme", "hub", "camera"].includes(p.id)) assert.equal(n(p.id), p.count, p.id);
-  assert.ok(Math.abs(total() - 1266.99) < 0.01, `${total()}`);
+  for (const p of PARTS) if (["servo", "psu", "esp32", "pca", "drv", "ina", "shunt", "buck", "cap", "holder", "fuse", "jetson", "nvme", "hub", "camera"].includes(p.id)) assert.equal(n(p.id), p.count, p.id);
+  assert.ok(Math.abs(total() - 1194.23) < 0.01, `${total()}`);
 });

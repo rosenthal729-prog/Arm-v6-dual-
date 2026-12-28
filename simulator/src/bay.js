@@ -34,15 +34,13 @@ const DRAW = {
   nvme: () => [box(80, 1.6, 22, 0, 0, 0, PCB), box(30, 1.4, 18, 14, -1, 0, BLACK), box(16, 1.4, 18, -20, -1, 0, BLACK)],
   hub: () => [box(107, 24, 48, 0, 0, 0, 0x23262b), ...Array.from({ length: 7 }, (_, i) => box(6, 1, 14, -42 + i * 14, 12.4, 6, STEEL)), ...Array.from({ length: 7 }, (_, i) => box(5, 1.4, 5, -42 + i * 14, 12.4, -12, 0x35b8c9))],
   camera: () => [box(25, 24, 2, 0, 0, -3, PCB), box(9, 9, 5, 0, 0, 1, BLACK), paint(new THREE.CylinderGeometry(0.003, 0.0035, 0.003, 16).rotateX(Math.PI / 2).translate(0, 0, 0.0045), 0x35508a)],
-  estop: () => [box(72, 36, 72, 0, 0, 0, 0xe7b92f), rod(16, 6, 0, 21, 0, BLACK), rod(20, 9, 0, 28, 0, RED, 15)],
-  clamp: () => [box(12, 62, 30, 0, 0, 0, 0x3a4048), box(44, 7, 30, -16, 27, 0, 0x3a4048), box(44, 7, 30, -16, -27, 0, 0x3a4048), rod(5, 24, -28, -18, 0, STEEL), rod(9, 3, -28, -6, 0, STEEL)],
 };
 const cable = (from, to, sag = 0.012, n = 9) => { const a = new V(...from), b = new V(...to), m = a.clone().lerp(b, 0.5); m.y -= sag; return new THREE.CatmullRomCurve3([a, m, b]).getPoints(n - 1); };
 
 export class Bay {
   constructor(world) {
     this.world = world; this.group = new THREE.Group(); this.inside = new THREE.Group(); this.on = null; this.spots = placements(); const inner = [], outer = [], m = new THREE.Matrix4(), e = new THREE.Euler();
-    for (const p of this.spots) { if (!DRAW[p.part]) continue; m.makeRotationFromEuler(e.set(p.pitch || 0, p.yaw, 0, "YXZ")).setPosition(p.x, p.y, p.z); const under = p.y < 0 && p.part !== "clamp"; for (const g of DRAW[p.part](p)) (under ? inner : outer).push(g.applyMatrix4(m)); }
+    for (const p of this.spots) { if (!DRAW[p.part]) continue; m.makeRotationFromEuler(e.set(p.pitch || 0, p.yaw, 0, "YXZ")).setPosition(p.x, p.y, p.z); const under = p.y < 0; for (const g of DRAW[p.part](p)) (under ? inner : outer).push(g.applyMatrix4(m)); }
     outer.push(rod(3, 330, 0, 165, -246, 0x8b939c), rod(16, 5, 0, 2.5, -238, 0x3a4048)); // camera mast
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), flat = (l) => new THREE.Mesh(mergeGeometries(l), mat);
     // Plates that carry the motors, one per tier and arm.
@@ -57,8 +55,8 @@ export class Bay {
   wires() {
     const paths = [], colors = [], find = (part, arm) => this.spots.find((p) => p.part === part && (arm === undefined || p.arm === arm)), add = (a, b, c, sag) => { paths.push(cable(a, b, sag)); colors.push(new THREE.Color(c)); }, at = (p, up = 0) => [p.x, p.y + up, p.z];
     ARM_BASES.forEach((b, i) => {
-      const psu = find("psu", i), holder = find("holder", i), pca = find("pca", i), esp = find("esp32", i), hub = find("hub"), stop = find("estop", i);
-      add(at(psu, 0.016), at(holder, 0.004), 0xc22f28, -0.012); add([psu.x, psu.y + 0.016, psu.z + 0.006], at(find("ina", i), 0.004), 0x15171a, -0.016); add(at(esp, 0.006), at(hub, 0.012), 0x4b8fe0, -0.006); add([stop.x * 0.93, -0.012, stop.z * 0.93], at(holder, 0.006), 0xe7b92f, 0.004);
+      const psu = find("psu", i), holder = find("holder", i), pca = find("pca", i), esp = find("esp32", i), hub = find("hub");
+      add(at(psu, 0.016), at(holder, 0.004), 0xc22f28, -0.012); add([psu.x, psu.y + 0.016, psu.z + 0.006], at(find("ina", i), 0.004), 0x15171a, -0.016); add(at(esp, 0.006), at(hub, 0.012), 0x4b8fe0, -0.006);
       const motors = this.spots.filter((p) => p.part === "servo" && p.arm === i); motors.forEach((s, k) => add([pca.x, pca.y + 0.006, pca.z + (k - 4) * 0.002], [s.x, s.y - 0.011, s.z], 0xd98032, 0.006));
       add([pca.x, pca.y + 0.006, pca.z], [b.x * 0.9, -0.012, b.z * 0.9], 0x8a5cc2, -0.02); // claw motor, shift servo and switches run up the arm
     });

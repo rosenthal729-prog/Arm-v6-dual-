@@ -73,6 +73,6 @@ A command ends as `done` or `failed` with a reason. `done` is only reported afte
 
 `src/tension.js` and `src/motors.js` hold the numbers. Tendon position, servo size and servo strength come from the design files. The spools are 35.7 mm and 71.4 mm across, so that full travel fits in 160 degrees of servo turn. The stacked layout, the 136 mm arm spacing, the masses (36 g claw, 36 g moving arm) and the stiffness of a held line (20 N/mm) are estimates or proposals. The sleeve's own stiffness, friction and gear play are not modelled. A grab that works here is a good sign, not proof.
 
-**Parts and tray:** `src/parts.js` lists every bought part with its count, price, size and place, and `src/bay.js` draws them. The tray is 510 x 510 mm and holds the motors, four control boxes, four 6 V supplies, the Jetson and the USB hub. Tests check that no two parts overlap. Sizes marked `est` are estimates. The arms can pass through the E-stop boxes and the camera mast, because those are not in the collision check.
+**Parts and tray:** `src/parts.js` lists every bought part with its count, price, size and place, and `src/bay.js` draws them. The tray is 510 x 510 mm and holds the motors, four control boxes, four 6 V supplies, the Jetson and the USB hub. Tests check that no two parts overlap. Sizes marked `est` are estimates. The arms can pass through the camera mast, because it is not in the collision check.
 
 `?debug` in the address exposes internals for tests.

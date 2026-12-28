@@ -10,7 +10,6 @@ export const PARTS = Object.freeze([
   row("servo", "MG90S tendon servos, 8-pack", 32, 4, 23.98, "22.8 x 12.2 x 28.5", "three tiers under each arm", amazon("B01JY3H4MA")),
   row("shift", "JX PS-1143HB shift servo", 4, 4, 4.9, "19.8 x 8.2 x 22", "in each claw", "https://begreatrchobbystore.com/products/jx-servo-ps-1143hb-37g-plastic-gear-analog-servo-362"),
   row("n20", "GA12-N20 6 V claw motor", 4, 4, 7.49, "12 x 10 x 26", "in each claw", amazon("B0BFQXFNTK")),
-  row("clamp", "CAMVATE 1121 desk clamp", 4, 4, 8.2, "opens 3 to 42", "one on each side of the desk", amazon("B018RLY6B2"), "est"),
   row("ball", "12 mm Delrin balls, 100", 32, 1, 17.95, "12 across", "one in each joint", amazon("B08F7HHJ9M")),
   row("line", "0.8 mm UHMWPE tendon line, 100 ft", 44, 1, 9.95, "0.8 thick", "arms and claws", amazon("B0829KT3FV")),
   row("bearing", "6703 wrist bearing", 4, 4, 9.59, "17 x 23 x 4", "in each claw", "https://bearings.net/products/premium-6703-bearing-17x23x4mm-open"),
@@ -27,7 +26,6 @@ export const PARTS = Object.freeze([
   row("cap", "4700 µF capacitors, 5", 4, 1, 7.6, "16 x 30", "control box", amazon("B0CVMQLCRT"), "est"),
   row("signal", "22 AWG signal wire", 0, 1, 15.99, "22 AWG", "tray", amazon("B07G2JWYDW")),
   row("rail", "18 AWG power wire", 0, 1, 9.48, "18 AWG", "tray", amazon("B01AQOI36M")),
-  row("estop", "22 mm latching E-stop with box", 4, 4, 9.99, "72 x 72 x 58", "desk corners", amazon("B0GY89KHG7"), "est"),
   row("holder", "5 x 20 mm fuse holders, 5", 4, 1, 8.26, "15 x 38", "control box", amazon("B0FNN5H8JY"), "est"),
   row("fuse", "8 A fuses, 100", 4, 1, 15.13, "5 x 20", "in the holders", amazon("B07TXJY4D2")),
   row("jetson", "Jetson Orin Nano Super kit", 1, 1, 399, "100 x 79 x 21", "tray centre, on top", amazon("B0BZJTQ5YP")),
@@ -51,8 +49,6 @@ export function placements() {
     for (const m of motorLayout(i)) put("servo", b.x + m.centre[0] - SERVO.shaft * Math.cos(m.angle), b.y + m.centre[1] - SERVO.spool / 2 - 0.004 - SERVO.tall * 0.4, b.z + m.centre[2] - SERVO.shaft * Math.sin(m.angle), 22.8, 22.8, 12.2, -m.angle, { arm: i });
     // Power supply in the corner, behind the motor stack.
     const r = R + 0.105; put("psu", r * c, TRAY.floor + 0.0195, r * s, 52, 33, 118, -heading, { arm: i });
-    // E-stop on the desk corner.
-    const k = BENCH.half - 0.042; put("estop", k * Math.sign(b.x), 0.018, k * Math.sign(b.z), 72, 36, 72, 0, { arm: i });
     // Control box on the side after this arm. Local axes: a = away from the centre, t = along the edge.
     const side = heading - Math.PI / 4, ca = Math.cos(side), sa = Math.sin(side), base = 0.212, floor = TRAY.floor + 0.006;
     const board = (part, a, t, up, w, h, d) => put(part, (base + a * q) * ca - t * q * sa, floor + (up + h / 2) * q, (base + a * q) * sa + t * q * ca, d, h, w, -side, { arm: i });
@@ -60,7 +56,6 @@ export function placements() {
     board("esp32", -22, -27, 4, 52, 12, 28); board("drv", -22, 15, 4, 26, 5, 18); board("ina", -22, 43, 4, 25.6, 5, 20.4); board("shunt", -22, 43, 9, 6.3, 1, 3.2);
     board("pca", 7, -20, 4, 62.5, 14, 25.4); board("cap", 7, 24, 0, 16, 30, 16); board("holder", 7, 46, 0, 15, 15, 24);
     board("buck", 29, -20, 2, 46, 10, 14); board("fuse", 7, 46, 15, 5, 2, 20);
-    const cl = BENCH.half + 0.008, off = 0.105; put("clamp", cl * ca - off * sa, -0.012, cl * sa + off * ca, 14, 62, 30, -side, { arm: i });
   });
   put("jetson", 0, -0.040, 0, 100, 21, 79); put("nvme", 0, -0.0535, 0, 80, 3, 22); put("hub", 0, TRAY.floor + 0.018, 0, 107, 24, 48);
   put("camera", 0, 0.330, -0.240, 25, 24, 9, 0, { pitch: 0.95 });
