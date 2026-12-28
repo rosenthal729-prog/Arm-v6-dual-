@@ -36,14 +36,14 @@ export class Panel {
       ],
       copilot: [
         arms("own", (i) => () => `${i + 1} ${m.owner(i)}`, (i) => m.toggle(i), (i) => m.uses(i)),
-        [0, 1, 2, 3].map((n) => b(`count${n}`, `${n} arm${n === 1 ? "" : "s"}`, () => m.count(n), () => m.arms().length === n)),
+        [0, 1, 2, 3, 4].map((n) => b(`count${n}`, `${n} arm${n === 1 ? "" : "s"}`, () => m.count(n), () => m.arms().length === n)),
         [b("stack3", "Stack 3", () => a.command({ cmd: "stack", count: 3 })), b("stack4", "Stack 4", () => a.command({ cmd: "stack", count: 4 }))],
         ...[MODES.slice(0, 2), MODES.slice(2, 4), MODES.slice(4)].map((r) => [...r.map((k) => b(k, cap(k), () => m.set(k), () => m.mode === k && !m.estop)), ...(r.length === 1 ? [b("build", "Build an arm", () => a.toggleBuild(), () => !!a.world.build)] : [])]),
         [b("join", "Join (wave)", () => m.join()), b("ready", "Home / ready", () => m.ready())], [b("hold", "Hold", () => m.hold(), () => m.held), b("pass", "Pass block", () => m.pass())],
         [b("estop", "E-stop / release", () => m.stop(), null, true)],
       ],
       manual: [
-        arms("arm", (i) => `Arm ${i + 1}`, (i) => a.setActive(i), (i) => a.active === i),
+        [b("arm-none", "None", () => a.release(), () => a.free), ...arms("arm", (i) => `Arm ${i + 1}`, (i) => a.setActive(i), (i) => !a.free && a.active === i)],
         ["open", "fist", "pinch"].map((g) => b(g, g === "pinch" ? "Pinch + twist" : cap(g), () => a.setGesture(g), () => a.gesture === g)),
         [["home", "Home"], ["reach", "Reach"], ["cbend", "C-bend"], ["scurve", "S-curve"], ["grip", "Grip"]].map(([k, l]) => b(`p-${k}`, l, () => a.preset(k))),
         [b("demo", "Demo", () => a.setDemo(!a.demo), () => a.demo), b("xray", "X-ray", () => a.setXray(!a.view?.xray), () => a.view?.xray), b("tube", "Sleeve", () => { a.view.showTube = !a.view.showTube; }, () => a.view?.showTube), b("single", "One arm", () => a.setLayout(a.layout === "single" ? "bench" : "single"), () => a.layout === "single")],

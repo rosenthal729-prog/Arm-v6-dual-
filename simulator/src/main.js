@@ -30,7 +30,7 @@ const orbit = new OrbitControls(camera, canvas); orbit.minDistance = 0.12; orbit
 const world = new World(), sound = new Sound();
 let app, saved;
 const copilot = new Copilot(world, {
-  activeArm: () => app.active, canUse: (i) => app.modes.chosen.has(i),
+  activeArm: () => (app.free ? -1 : app.active), canUse: (i) => app.modes.chosen.has(i),
   log(r) {
     const text = r.status === "done" ? (r.placed ? `Placed ${r.placed.length} block${r.placed.length === 1 ? "" : "s"}, worst offset ${r.errorMm} mm` : `${r.cmd} done`) : `${r.cmd} ${r.status}: ${r.reason}`;
     app.say(text); const li = document.createElement("li"); li.textContent = text; $("log").prepend(li); while ($("log").children.length > 6) $("log").lastChild.remove();
@@ -67,8 +67,8 @@ const cast = (e) => { const r = canvas.getBoundingClientRect(); ray.setFromCamer
 canvas.addEventListener("pointerdown", (e) => {
   if (renderer.xr.isPresenting || e.button) return; cast(e);
   const away = ray.ray.distanceToPoint(handle.position), touch = e.pointerType === "touch" ? 0.02 : 0.012;
-  if (away < touch) { camera.getWorldDirection(plane.normal); plane.setFromNormalAndCoplanarPoint(plane.normal, handle.position); ray.ray.intersectPlane(plane, hit); drag = handle.position.clone().sub(hit); orbit.enabled = false; canvas.setPointerCapture(e.pointerId); return; }
-  const h = ray.intersectObject(bench.group, true).find((k) => k.object.parent.visible); if (h?.object.userData.arm !== undefined && h.object.userData.arm !== app.active) drag = { pick: h.object.userData.arm, x: e.clientX, y: e.clientY };
+  if (!app.free && away < touch) { camera.getWorldDirection(plane.normal); plane.setFromNormalAndCoplanarPoint(plane.normal, handle.position); ray.ray.intersectPlane(plane, hit); drag = handle.position.clone().sub(hit); orbit.enabled = false; canvas.setPointerCapture(e.pointerId); return; }
+  const h = ray.intersectObject(bench.group, true).find((k) => k.object.parent.visible); if (h?.object.userData.arm !== undefined && (app.free || h.object.userData.arm !== app.active)) drag = { pick: h.object.userData.arm, x: e.clientX, y: e.clientY };
 }, true);
 canvas.addEventListener("pointermove", (e) => { if (!drag || drag.pick !== undefined) return; cast(e); if (ray.ray.intersectPlane(plane, hit)) { const p = hit.add(drag); app.driveTo({ x: p.x, y: p.y, z: p.z }); } });
 const drop = (e) => { if (drag?.pick !== undefined && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) app.setActive(drag.pick); drag = null; if (!renderer.xr.isPresenting) orbit.enabled = true; };
@@ -79,6 +79,7 @@ const move = { ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, 0, -1]
 addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
   if (e.code === "Space") { if (e.target.closest?.("button, summary")) return; e.preventDefault(); if (!e.repeat) listener.start(); }
+  else if (k === "0") app.release();
   else if (k >= "1" && k <= "4") app.setActive(+k - 1);
   else if (k === "o") app.setGesture("open"); else if (k === "f") app.setGesture("fist"); else if (k === "p") app.setGesture("pinch");
   else if (k === "[" || k === "]") app.setWrist(Math.max(-180, Math.min(180, app.arm.wristGoal + (k === "]" ? 8 : -8))));
@@ -89,7 +90,7 @@ addEventListener("keyup", (e) => { if (e.code === "Space") listener.stop(); });
 
 // Page controls
 const click = (id, f) => ($(id).onclick = f);
-all("[data-arm]").forEach((b) => (b.onclick = () => app.setActive(+b.dataset.arm))); all("[data-own]").forEach((b) => (b.onclick = () => app.modes.toggle(+b.dataset.own)));
+all("[data-arm]").forEach((b) => (b.onclick = () => (b.dataset.arm === "none" ? app.release() : app.setActive(+b.dataset.arm)))); all("[data-own]").forEach((b) => (b.onclick = () => app.modes.toggle(+b.dataset.own)));
 all("[data-count]").forEach((b) => (b.onclick = () => app.modes.count(+b.dataset.count))); all("[data-mode]").forEach((b) => (b.onclick = () => app.modes.set(b.dataset.mode)));
 all("[data-gesture]").forEach((b) => (b.onclick = () => app.setGesture(b.dataset.gesture))); all("[data-preset]").forEach((b) => (b.onclick = () => app.preset(b.dataset.preset))); all("[data-layout]").forEach((b) => (b.onclick = () => app.setLayout(b.dataset.layout)));
 click("stack3", () => app.command({ cmd: "stack", count: 3 })); click("stack4", () => app.command({ cmd: "stack", count: 4 })); click("join", () => app.modes.join()); click("ready", () => app.modes.ready()); click("hold", () => app.modes.hold()); click("pass", () => app.modes.pass()); click("stop", () => app.modes.stop()); click("reset", () => app.reset());
@@ -129,8 +130,8 @@ window.armSim = { command: (c) => app.command(c), say: (t) => app.phrase(t), sta
 const press = (sel, key, on) => all(sel).forEach((b) => b.setAttribute("aria-pressed", on(b.dataset[key]))), set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
 function hud() {
   const a = app.arm, m = app.modes; set("status", app.status());
-  press("[data-arm]", "arm", (v) => +v === app.active); press("[data-own]", "own", (v) => m.uses(+v)); press("[data-count]", "count", (v) => m.arms().length === +v); press("[data-mode]", "mode", (v) => v === m.mode && !m.estop); press("[data-gesture]", "gesture", (v) => v === app.gesture); press("[data-layout]", "layout", (v) => v === app.layout);
-  all("[data-own]").forEach((b) => { b.disabled = +b.dataset.own === app.active; b.lastElementChild.textContent = m.owner(+b.dataset.own); }); $("hold").setAttribute("aria-pressed", m.held);
+  press("[data-arm]", "arm", (v) => (v === "none" ? app.free : !app.free && +v === app.active)); press("[data-own]", "own", (v) => m.uses(+v)); press("[data-count]", "count", (v) => m.arms().length === +v); press("[data-mode]", "mode", (v) => v === m.mode && !m.estop); press("[data-gesture]", "gesture", (v) => v === app.gesture); press("[data-layout]", "layout", (v) => v === app.layout);
+  all("[data-own]").forEach((b) => { b.disabled = !app.free && +b.dataset.own === app.active; b.lastElementChild.textContent = m.owner(+b.dataset.own); }); $("hold").setAttribute("aria-pressed", m.held); document.querySelector('[data-count="4"]').disabled = !app.free;
   for (const id in groups) groups[id].forEach((s) => s.sync());
   if (document.activeElement !== $("finish")) $("finish").value = settings.finish; $("demo").checked = app.demo; $("xray").checked = !!bench.xray; $("tube").checked = bench.showTube; $("tilt").checked = settings.tilt; $("cables").checked = settings.cables; $("read").checked = settings.readAloud;
   set("mute", settings.muted ? "Sound off" : "Sound on"); set("record", app.recorder.on ? "Pause" : "Record"); set("rec-status", app.recorder.status);
@@ -154,7 +155,7 @@ try {
     const now = t || performance.now(), dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
     xr.frame(dt); acc = Math.min(acc + dt, 0.1);
     while (acc >= 1 / 90) { app.step(1 / 90); acc -= 1 / 90; } // fixed step: same motion at any frame rate
-    app.after(dt); bench.update(app.active); const tip = app.arm.pose.tip; handle.position.set(tip[0], tip[1], tip[2]);
+    app.after(dt); bench.update(app.free ? -1 : app.active); if (!renderer.xr.isPresenting) handle.visible = !app.free; const tip = app.arm.pose.tip; handle.position.set(tip[0], tip[1], tip[2]);
     if ((slow += dt) > 0.12 && !renderer.xr.isPresenting) { slow = 0; hud(); }
     if (!renderer.xr.isPresenting) orbit.update(); renderer.render(scene, camera);
   });

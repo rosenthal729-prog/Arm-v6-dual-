@@ -17,9 +17,10 @@ export class Modes {
     const next = new Set(list); for (const a of this.world.arms) if (this.chosen.has(a.index) && !next.has(a.index) && a.index !== this.activeArm()) { this.world.halt(a); a.resting = false; }
     this.chosen = next; if (this.copilot.job?.arm && !this.uses(this.copilot.job.arm.index)) this.copilot.stop("that arm was taken off the co-pilot");
   }
-  count(n) { this.choose([this.activeArm(), ...this.world.arms.map((a) => a.index).filter((i) => i !== this.activeArm()).slice(0, n)]); }
+  count(n) { this.choose([...(this.activeArm() < 0 ? [] : [this.activeArm()]), ...this.world.arms.map((a) => a.index).filter((i) => i !== this.activeArm()).slice(0, n)]); }
   set(mode) {
     if (!MODES.includes(mode)) return false;
+    if (this.activeArm() < 0 && ["mirror", "assist"].includes(mode)) { this.say(`${mode === "mirror" ? "Mirror" : "Assist"} follows your arm. Pick an arm first.`); return false; }
     const was = this.mode; if (mode === "autonomous") { this.copilot.stop("autonomous mode"); this.wave = this.passing = null; } this.onMode?.(mode, was); this.mode = mode; this.estop = this.held = false; this.idle = 0;
     if (mode === "command" && was !== "command") for (const a of this.arms()) if (a !== this.copilot.job?.arm) this.copilot.goHome(a);
     this.say(`Co-pilot mode: ${mode}`); return true;

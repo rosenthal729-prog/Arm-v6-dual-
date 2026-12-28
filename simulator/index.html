@@ -12,16 +12,16 @@
   <h1>Arm v3 simulator</h1>
   <div><div class="row"><button id="vr" class="primary" hidden>Enter VR</button><button id="ar" hidden>Passthrough</button></div><p id="no-xr" class="soft">Open this page in the Quest browser to enter VR.</p></div>
   <section><h2>Your arm</h2>
-    <div class="row"><button data-arm="0">1</button><button data-arm="1">2</button><button data-arm="2">3</button><button data-arm="3">4</button></div>
+    <div class="row"><button data-arm="none">None</button><button data-arm="0">1</button><button data-arm="1">2</button><button data-arm="2">3</button><button data-arm="3">4</button></div>
     <div class="row"><button data-gesture="open">Open</button><button data-gesture="fist">Fist</button><button data-gesture="pinch">Pinch + twist</button></div>
     <div class="row"><button data-layout="bench">4 arms</button><button data-layout="single">One arm</button></div>
-    <p class="soft gap">Drag the blue dot to move the claw, or click another arm to take it.</p></section>
+    <p class="soft gap">Drag the blue dot to move the claw, or click another arm to take it. Choose None to control no arm and leave all four to the co-pilot.</p></section>
   <section><h2>Co-pilot</h2>
     <div class="row"><button id="stack3">Stack 3</button><button id="stack4">Stack 4</button></div>
     <div class="row two"><button data-mode="command">Command</button><button data-mode="assist">Assist</button><button data-mode="mirror">Mirror</button><button data-mode="collaborate">Collaborate</button></div>
     <div class="row"><button data-mode="autonomous" id="autonomous">Autonomous</button><button id="build">Build an arm</button></div><p id="auto-note" class="soft gap"></p>
     <div class="row"><button data-own="0" class="own" aria-label="Co-pilot uses arm 1"><span>Arm 1</span><small></small></button><button data-own="1" class="own" aria-label="Co-pilot uses arm 2"><span>Arm 2</span><small></small></button><button data-own="2" class="own" aria-label="Co-pilot uses arm 3"><span>Arm 3</span><small></small></button><button data-own="3" class="own" aria-label="Co-pilot uses arm 4"><span>Arm 4</span><small></small></button></div>
-    <div class="row" role="group" aria-label="Number of co-pilot arms"><button data-count="0">None</button><button data-count="1">1</button><button data-count="2">2</button><button data-count="3">3</button></div>
+    <div class="row" role="group" aria-label="Number of co-pilot arms"><button data-count="0">None</button><button data-count="1">1</button><button data-count="2">2</button><button data-count="3">3</button><button data-count="4">4</button></div>
     <div class="row two"><button id="join">Join (wave)</button><button id="ready">Home / ready</button><button id="hold">Hold</button><button id="pass">Pass block</button></div>
     <div class="row"><button id="reset">Reset blocks</button><button id="stop" class="danger">E-stop</button></div>
     <ul id="log" aria-live="polite"></ul></section>
@@ -46,7 +46,7 @@
     <div class="row two gap"><button id="ws-connect">Connect</button><button id="ws-ping">Ping</button><button id="ws-home">Home robot</button><button id="ws-stop" class="danger">Stop robot</button></div>
     <label class="check"><input id="ws-stream" type="checkbox">Send my arm's motion to the robot</label><p id="ws-status" class="soft">Not connected</p><pre id="ws-reply"></pre>
     <p class="soft">Needs a secure wss:// address. The robot firmware must be set up for 8 joints first.</p></details>
-  <details><summary>Keyboard</summary><p class="soft">1 to 4 pick an arm. O opens, F closes, P pinches and [ ] twist. Arrow keys and Page Up or Down move the claw; add Shift for small steps. Hold Space to talk. Escape is E-stop.</p></details>
+  <details><summary>Keyboard</summary><p class="soft">1 to 4 pick an arm, 0 lets go of every arm. O opens, F closes, P pinches and [ ] twist. Arrow keys and Page Up or Down move the claw; add Shift for small steps. Hold Space to talk. Escape is E-stop.</p></details>
 </aside>
 <script type="module" src="/src/main.js"></script>
 </body></html>

@@ -39,7 +39,7 @@ export class XRControl {
     if (at.distanceTo(bar) < 0.075) { n.table = { y: at.y, h: settings.height }; return; }
     if (n.source && !n.source.hand) { // a controller ray on another arm takes that arm
       this.aimRay(n); const hit = this.ray.intersectObject(this.bench.group, true).find((h) => h.object.visible); const a = hit?.object.userData.arm;
-      if (a !== undefined && a !== this.app.active) { n.eaten = true; this.app.setActive(a); return; }
+      if (a !== undefined && (this.app.free || a !== this.app.active)) { n.eaten = true; this.app.setActive(a); return; }
     }
     if (n.source?.hand && n.source.handedness !== settings.hand && this.listener.supported) { n.talk = true; this.listener.start(); }
   }
@@ -117,7 +117,7 @@ export class XRControl {
     const x = dead(pad.axes[pad.axes.length >= 4 ? 2 : 0]), y = dead(pad.axes[pad.axes.length >= 4 ? 3 : 1]), squeeze = b[1]?.pressed, a = this.app, arm = a.arm;
     if (side === "left" && this.listener.supported) { once("talk", !!b[4]?.pressed, () => { n.ptt = true; this.listener.start(); }); if (n.ptt && !b[4]?.pressed) { n.ptt = false; this.listener.stop(); } }
     else once(`next-${side}`, !!b[4]?.pressed, () => a.setActive((a.active + 1) % 4));
-    if (!x && !y) return; a.setDemo(false);
+    if ((!x && !y) || a.free) return; a.setDemo(false);
     if (lead && squeeze) { const d = -x * 120 * dt; arm.wristGoal += d; if (this.drive.anchor) this.drive.anchor.wrist += d; return; }
     const r = this.bench.group.rotation.y, v = 0.06 * dt, t = this.cursor && this.cursorArm === a.active && this.cursorTime > a.clock - 0.2 ? this.cursor : { x: arm.drivePose.tip[0], y: arm.drivePose.tip[1], z: arm.drivePose.tip[2] };
     if (lead) { t.x += (x * Math.cos(r) - y * Math.sin(r)) * v; t.z += (x * Math.sin(r) + y * Math.cos(r)) * v; } else t.y = Math.max(0.0015, t.y - y * v);

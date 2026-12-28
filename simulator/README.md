@@ -25,9 +25,13 @@ Open the site in the Quest browser and choose **Enter VR** or **Passthrough**.
 
 ## On the page
 
-Everything in the headset menu is also on the page, plus presets, section sliders, finish, pose data and the robot link. Keys: 1 to 4 pick an arm, O F P for open, fist and pinch, [ ] to twist, arrows and Page Up or Down to move, Space to talk, Escape for E-stop.
+Everything in the headset menu is also on the page, plus presets, section sliders, finish, pose data and the robot link. Keys: 1 to 4 pick an arm, 0 lets go of every arm, O F P for open, fist and pinch, [ ] to twist, arrows and Page Up or Down to move, Space to talk, Escape for E-stop.
 
 Talk controls this simulator only. It uses the browser's speech recognition where there is one, and typing works everywhere. The robot link needs a `wss://` address and firmware set up for 8 joints. It never homes the robot or clears a stop by itself.
+
+## Controlling no arm
+
+Under **Your arm**, choose **None** (or press 0, or say "hands off"). Your hands, controllers, sliders and mouse then move nothing, and the co-pilot can use all four arms. Pick or point at an arm to take it again. Mirror and Assist need an arm of yours to follow, so they are not available. Nothing is sent to a connected robot while you control no arm.
 
 ## Autonomous mode
 
