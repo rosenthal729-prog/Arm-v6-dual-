@@ -1,15 +1,18 @@
 // Fully autonomous mode: all four arms plan, share the table and recover from mistakes until someone stops them.
 // One small co-pilot runs each arm. A block's target is worked out from what is on the table now, never from memory,
 // so moving a block by hand just changes the plan.
+import { across, along, diagonal } from "./config.js";
 import { Copilot } from "./copilot.js";
 import { limit } from "./kinematics.js";
 
-const HOMES = [[0.128, 0], [-0.128, 0], [0, 0.128], [0, -0.128], [0.15, 0.034], [-0.15, -0.034]];
-const ring = (n, r, each, turn = 0) => Array.from({ length: n }, (_, i) => { const a = ((i + turn) / n) * Math.PI * 2; return { x: r * Math.cos(a), z: r * Math.sin(a), n: each }; });
+// Laid out along the diagonals, where the gaps between the arms are.
+const HOMES = [[0.128, 0], [-0.128, 0], [0, 0.128], [0, -0.128], [0.15, 0.034], [-0.15, -0.034]].map((p) => diagonal(...p));
+const spot = (u, v, n) => { const [x, z] = diagonal(u, v); return { x, z, n }; };
+const ring = (n, r, each, turn = 0) => Array.from({ length: n }, (_, i) => { const a = ((i + turn) / n) * Math.PI * 2; return spot(r * Math.cos(a), r * Math.sin(a), each); });
 const spread = { name: "Clear the table", spots: HOMES.map(([x, z]) => ({ x, z, n: 1 })) };
 export const PLANS = Object.freeze([
   { name: "Tower of 4", spots: [{ x: 0, z: 0, n: 4 }] }, spread,
-  { name: "Twin towers", spots: [{ x: 0.027, z: 0, n: 3 }, { x: -0.027, z: 0, n: 3 }] }, spread,
+  { name: "Twin towers", spots: [spot(0.027, 0, 3), spot(-0.027, 0, 3)] }, spread,
   { name: "Ring of 6", spots: ring(6, 0.036, 1) }, spread,
   { name: "Three pairs", spots: ring(3, 0.03, 2, 0.75) }, spread,
 ]);
@@ -23,7 +26,7 @@ export class Autonomy {
     this.lanes = world.arms.map((a) => new Copilot(world, { lane: a.index, activeArm: () => -1, canUse: (i) => i === a.index, gate: this, log: (r) => this.result(a.index, r) }));
   }
   /** Areas only one arm may work in at a time: the centre, and the four sides between arms. */
-  zone(p) { return Math.hypot(p.x, p.z) < 0.07 ? "centre" : Math.abs(p.x) > Math.abs(p.z) ? (p.x > 0 ? "east" : "west") : p.z > 0 ? "south" : "north"; }
+  zone(p) { return Math.hypot(p.x, p.z) < 0.07 ? "centre" : Math.abs(along(p)) > Math.abs(across(p)) ? (along(p) > 0 ? "back right" : "front left") : across(p) > 0 ? "front right" : "back left"; }
   take(arm, p) { const z = this.zone(p), who = this.zones.get(z); if (who !== undefined && who !== arm.index) return false; this.free(arm, z); this.zones.set(z, arm.index); return true; }
   free(arm, keep) { for (const [z, i] of this.zones) if (i === arm.index && z !== keep) this.zones.delete(z); }
 

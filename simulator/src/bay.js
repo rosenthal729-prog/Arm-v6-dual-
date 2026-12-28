@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { ARM_BASES, BENCH } from "./config.js";
 import { SPOTS, TIERS } from "./motors.js";
-import { PARTS, TRAY, placements } from "./parts.js";
+import { MAST, PARTS, TRAY, placements } from "./parts.js";
 import { WIRE, wiring } from "./wiring.js";
 
 const V = THREE.Vector3, q = 0.001;
@@ -40,7 +40,7 @@ export class Bay {
   constructor(world) {
     this.world = world; this.group = new THREE.Group(); this.inside = new THREE.Group(); this.on = null; this.spots = placements(); const inner = [], outer = [], m = new THREE.Matrix4(), e = new THREE.Euler();
     for (const p of this.spots) { if (!DRAW[p.part]) continue; m.makeRotationFromEuler(e.set(p.pitch || 0, p.yaw, 0, "YXZ")).setPosition(p.x, p.y, p.z); const under = p.y < 0; for (const g of DRAW[p.part](p)) (under ? inner : outer).push(g.applyMatrix4(m)); }
-    outer.push(rod(3, 330, 0, 165, -246, 0x8b939c), rod(16, 5, 0, 2.5, -238, 0x3a4048)); // camera mast
+    outer.push(rod(3, 330, -MAST / q - 5, 165, -MAST / q - 5, 0x8b939c), rod(14, 5, -MAST / q - 3, 2.5, -MAST / q - 3, 0x3a4048)); // camera mast
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), flat = (l) => new THREE.Mesh(mergeGeometries(l), mat);
     // Plates that carry the motors, one per tier and arm.
     const plate = new THREE.MeshStandardMaterial({ color: 0xaeb9c5, transparent: true, opacity: 0.3, depthWrite: false, roughness: 0.6 }), sheets = [];
@@ -61,8 +61,7 @@ export class Bay {
       }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setIndex(idx); return g;
     });
-    const rails = channels.flatMap((c) => { const along = c.long === "x", len = (along ? c.w : c.d) / q, wide = (along ? c.d : c.w) / q, y = TRAY.floor / q, at = (l, a, h, d, up2, hex) => (along ? box(l, h, a, c.x / q, y + up2, c.z / q + d, hex) : box(a, h, l, c.x / q + d, y + up2, c.z / q, hex));
-      return [at(len, wide, 1.4, 0, 0.7, 0x20252c), at(len, 0.8, 5, wide / 2, 2.5, 0x394350), at(len, 0.8, 5, -wide / 2, 2.5, 0x394350)]; });
+    const rails = channels.flatMap((c) => [[c.wide, 1.4, 0, 0.7, 0x20252c], [0.8, 5, c.wide / 2, 2.5, 0x394350], [0.8, 5, -c.wide / 2, 2.5, 0x394350]].map(([w, h, off, y, hex]) => box(c.long, h, w, 0, y, off, hex).rotateY(-c.turn).translate(c.x, TRAY.floor, c.z)));
     const group = new THREE.Group(); group.add(new THREE.Mesh(mergeGeometries(tubes), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, side: THREE.DoubleSide })), new THREE.Mesh(mergeGeometries(rails), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }))); return group;
   }
   setOpen(on) { this.inside.visible = on; Object.assign(this.wall, { transparent: on, opacity: on ? 0.16 : 1, depthWrite: !on, needsUpdate: true }); }

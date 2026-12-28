@@ -27,7 +27,7 @@ test("tendon lines run clear of each other, the spools and the motors, and leave
   }
 });
 test("the arms stand further apart than before, with everything counted", () => {
-  assert.ok(2 * BENCH.armOffset > 0.13); const n = (id) => placements().filter((p) => p.part === id).length;
+  assert.ok(Math.SQRT2 * BENCH.reach > 0.14); const n = (id) => placements().filter((p) => p.part === id).length;
   for (const p of PARTS) if (["servo", "psu", "esp32", "pca", "drv", "ina", "shunt", "buck", "cap", "holder", "fuse", "jetson", "nvme", "hub", "camera"].includes(p.id)) assert.equal(n(p.id), p.count, p.id);
   assert.ok(Math.abs(total() - 1194.23) < 0.01, `${total()}`);
 });

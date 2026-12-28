@@ -21,7 +21,7 @@ export const PARTS = Object.freeze([
   row("drv", "DRV8833 motor driver", 4, 4, 5.95, "26 x 18", "control box", ada(3297)),
   row("ina", "INA219 current sensor", 4, 4, 9.95, "25.6 x 20.4", "control box", ada(904)),
   row("shunt", "R005 shunt resistors, 50", 4, 1, 11.1, "6.3 x 3.2", "on each INA219", amazon("B0CN69MFF4")),
-  row("psu", "6 V 10 A power supply", 4, 4, 17.99, "118 x 52 x 33", "tray corners", amazon("B01GHN2S7Q"), "est"),
+  row("psu", "6 V 10 A power supply", 4, 4, 17.99, "118 x 52 x 33", "tray, behind each arm", amazon("B01GHN2S7Q"), "est"),
   row("buck", "6 V to 5 V converter", 4, 4, 6.99, "46 x 14 x 10", "control box", amazon("B01HM12N2C"), "est"),
   row("cap", "4700 µF capacitors, 5", 4, 1, 7.6, "16 x 30", "control box", amazon("B0CVMQLCRT"), "est"),
   row("signal", "22 AWG signal wire", 0, 1, 15.99, "22 AWG", "tray", amazon("B07G2JWYDW")),
@@ -31,11 +31,12 @@ export const PARTS = Object.freeze([
   row("jetson", "Jetson Orin Nano Super kit", 1, 1, 399, "100 x 79 x 21", "tray centre, on top", amazon("B0BZJTQ5YP")),
   row("nvme", "1 TB NVMe drive", 1, 1, 163.99, "80 x 22", "under the Jetson", amazon("B0D7MLHCQ7")),
   row("hub", "Sabrent HB-BUP7 powered USB hub", 1, 1, 44.99, "107 x 48 x 24", "tray centre, below the Jetson", "https://sabrent.com/products/HB-BUP7"),
-  row("camera", "Arducam IMX219 camera", 1, 1, 15.99, "25 x 24", "mast at the back", amazon("B082NVPC1N")),
+  row("camera", "Arducam IMX219 camera", 1, 1, 15.99, "25 x 24", "mast in the back left corner", amazon("B082NVPC1N")),
 ]);
 export const total = () => PARTS.reduce((s, p) => s + p.buy * p.price, 0);
 export const MISSING = Object.freeze(["Rubber bands: 24, two sizes", "A power strip with 6 outlets, for 4 arm supplies, the Jetson and the hub", "Camera mast and a longer camera cable", "The printed parts: arms, claws, spools, motor plates, control boxes and tray"]);
 
+export const BOX = 0.235, MAST = 0.208; // control boxes: distance from the centre. Camera: distance along each edge.
 export const TRAY = Object.freeze({ half: BENCH.half, floor: -0.131, wall: 0.003 });
 const q = 0.001;
 /**
@@ -47,10 +48,10 @@ export function placements() {
   ARM_BASES.forEach((b, i) => {
     const heading = Math.atan2(b.z, b.x), c = Math.cos(heading), s = Math.sin(heading), R = Math.hypot(b.x, b.z);
     for (const m of motorLayout(i)) put("servo", b.x + m.centre[0] - SERVO.shaft * Math.cos(m.angle), b.y + m.centre[1] - SERVO.spool / 2 - 0.004 - SERVO.tall * 0.4, b.z + m.centre[2] - SERVO.shaft * Math.sin(m.angle), 22.8, 22.8, 12.2, -m.angle, { arm: i });
-    // Power supply in the corner, behind the motor stack.
+    // Power supply at the tray edge, behind the motor stack.
     const r = R + 0.105; put("psu", r * c, TRAY.floor + 0.0195, r * s, 52, 33, 118, -heading, { arm: i });
-    // Control box on the side after this arm. Local axes: a = away from the centre, t = along the edge.
-    const side = heading - Math.PI / 4, ca = Math.cos(side), sa = Math.sin(side), base = 0.212, floor = TRAY.floor + 0.006;
+    // Control box in the corner after this arm. Local axes: a = away from the centre, t = along the edge.
+    const side = heading - Math.PI / 4, ca = Math.cos(side), sa = Math.sin(side), base = BOX, floor = TRAY.floor + 0.006;
     const board = (part, a, t, up, w, h, d) => put(part, (base + a * q) * ca - t * q * sa, floor + (up + h / 2) * q, (base + a * q) * sa + t * q * ca, d, h, w, -side, { arm: i });
     board("box", 0, 0, -3, 114, 3, 78);
     board("esp32", -22, -27, 4, 52, 12, 28); board("drv", -22, 15, 4, 26, 5, 18); board("ina", -22, 43, 4, 25.6, 5, 20.4); board("shunt", -22, 43, 9, 6.3, 1, 3.2);
@@ -58,7 +59,7 @@ export function placements() {
     board("buck", 29, -20, 2, 46, 10, 14); board("fuse", 7, 46, 15, 5, 2, 20);
   });
   put("jetson", 0, -0.040, 0, 100, 21, 79); put("nvme", 0, -0.0535, 0, 80, 3, 22); put("hub", 0, TRAY.floor + 0.018, 0, 107, 24, 48);
-  put("camera", 0, 0.330, -0.240, 25, 24, 9, 0, { pitch: 0.95 });
+  put("camera", -MAST, 0.330, -MAST, 25, 24, 9, Math.PI / 4, { pitch: 0.95 });
   return out;
 }
 /** The four corners of a placed box, on the plan. */

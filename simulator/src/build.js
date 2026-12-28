@@ -1,12 +1,13 @@
 // Build mode: a fifth arm lies on the table in 18 parts. The arms, or you, bring each part to its place on the cradle,
 // and it locks by itself once it is close enough and turned the right way.
+import { DIAGONAL, along, diagonal } from "./config.js";
 import { Autonomy } from "./auto.js";
 import { Copilot } from "./copilot.js";
 import { wrap } from "./world.js";
 
 export const AXIS = 0.027;                        // height of the lying arm's centre line
 export const LOCK = Object.freeze({ near: 0.006, turn: 15, time: 0.18 }); // metres, degrees, seconds to pull in
-const START_X = -0.078, PITCH = 0.0168, JOINT = 0.009074;
+const START_X = -0.073, PITCH = 0.0168, JOINT = 0.009074;
 /** mass is in kg, estimated. centre: grip point along the arm from the part's own origin. rise: grip point above the centre line. foot: grip point above the table when set down. */
 export const TYPES = Object.freeze({
   base: { name: "Base plate", centre: 0.00245, rise: 0.0225, foot: 0.0407, radius: 0.004, mass: 0.006 },
@@ -17,14 +18,14 @@ export const TYPES = Object.freeze({
   claw: { name: "Claw", centre: 0.012, rise: 0.025, foot: 0.0506, radius: 0.004, mass: 0.036 },
 });
 const joint = (n) => JOINT + (n - 1) * PITCH;
-const chain = [["base", 0]]; // along the arm, from base to claw
+const chain = [["base", 0]]; // distance along the arm, from base to claw
 for (let n = 1; n <= 8; n++) chain.push(["ball", joint(n)], [n === 4 ? "mid" : n === 8 ? "cap" : "plate", joint(n)]);
 chain.push(["claw", joint(8) + JOINT]);
 /** Where every part belongs. The base and the middle plate can go in first; each other part needs the one before it. */
-export const SLOTS = Object.freeze(chain.map(([type, along], i) => { const t = TYPES[type]; return Object.freeze({ index: i, type, half: i < 8 ? 0 : 1, after: i === 0 || i === 8 ? null : i - 1, origin: START_X + along, x: START_X + along + t.centre, y: AXIS + t.rise, z: 0 }); }));
+export const SLOTS = Object.freeze(chain.map(([type, far], i) => { const t = TYPES[type], u = START_X + far + t.centre, [x, z] = diagonal(u, 0); return Object.freeze({ index: i, type, half: i < 8 ? 0 : 1, after: i === 0 || i === 8 ? null : i - 1, origin: START_X + far, u, x, y: AXIS + t.rise, z }); }));
 
 const NEAR = [0.012, 0.045], A = [0.012, 0.1], B = [0.012, 0.135], C = [0.036, 0.13], D = [0.06, 0.135], E = [0.03, 0.16], F = [0.052, 0.16];
-const lay = (sx, sz, list) => list.map(([type, p, yaw = 0]) => ({ type, x: sx * p[0], z: sz * p[1], yaw }));
+const lay = (sx, sz, list) => list.map(([type, p, yaw = 0]) => { const u = sx * p[0], v = sz * p[1], [x, z] = diagonal(u, v); return { type, u, v, x, z, yaw: DIAGONAL + yaw }; });
 /** Where the loose parts start, by quarter of the table. */
 export const RACK = Object.freeze([
   ...lay(-1, -1, [["base", B, 20], ["plate", A, -15], ["ball", D], ["ball", C]]),
@@ -41,8 +42,8 @@ export class Build {
   /** Called by the world every step. */
   step(dt) {
     for (const o of this.world.objects) {
-      if (o.locked === null) { const s = SLOTS.find((k) => k.type === o.type && this.open(k) && Math.hypot(o.pos.x - k.x, o.pos.y - k.y, o.pos.z - k.z) < LOCK.near && (TYPES[o.type].round || Math.abs(wrap(o.yaw)) < LOCK.turn)); if (s) this.lock(o, s); continue; }
-      if (o.pull > 0) { const k = Math.min(1, dt / o.pull), s = SLOTS[o.locked]; o.pull = Math.max(0, o.pull - dt); for (const c of "xyz") o.pos[c] += (s[c] - o.pos[c]) * k; o.yaw = wrap(o.yaw) * (1 - k); }
+      if (o.locked === null) { const s = SLOTS.find((k) => k.type === o.type && this.open(k) && Math.hypot(o.pos.x - k.x, o.pos.y - k.y, o.pos.z - k.z) < LOCK.near && (TYPES[o.type].round || Math.abs(wrap(o.yaw - DIAGONAL)) < LOCK.turn)); if (s) this.lock(o, s); continue; }
+      if (o.pull > 0) { const k = Math.min(1, dt / o.pull), s = SLOTS[o.locked]; o.pull = Math.max(0, o.pull - dt); for (const c of "xyz") o.pos[c] += (s[c] - o.pos[c]) * k; o.yaw = DIAGONAL + wrap(o.yaw - DIAGONAL) * (1 - k); }
     }
   }
   lock(o, s) {
@@ -62,9 +63,9 @@ class Hand extends Copilot {
     if (!o || o.locked !== null || w.build.filled.has(s.index)) return this.fail(job, "someone else placed it");
     if (o.heldBy !== null) return this.fail(job, `${o.id} is held by another arm`);
     Object.assign(job, { arm, clock: 0, at: s, top: s.y - o.height / 2 });
-    const low = t.round ? 0.0015 : 0.004, pick = (up = 0) => ({ x: o.pos.x, y: o.pos.y - low + up, z: o.pos.z }), put = (back, up = 0) => ({ x: s.x + back, y: s.y - low + up, z: 0 });
+    const low = t.round ? 0.0015 : 0.004, pick = (up = 0) => ({ x: o.pos.x, y: o.pos.y - low + up, z: o.pos.z }), put = (back, up = 0) => { const [x, z] = diagonal(s.u + back, 0); return { x, y: s.y - low + up, z }; };
     // Plates must face along the arm. A ball has no front, so instead the gap between two fingers faces the part already there.
-    const face = t.round ? () => wrap((90 - w.clawYaw(arm)) * 3) / 3 : () => wrap(-o.yaw), placed = () => o.locked !== null;
+    const face = t.round ? () => wrap((90 + DIAGONAL - w.clawYaw(arm)) * 3) / 3 : () => wrap(DIAGONAL - o.yaw), placed = () => o.locked !== null;
     job.steps = [
       { name: "curl", curl: true }, { name: "turn", zone: () => o.pos, turn: () => o.pos },
       { name: "approach", at: () => pick(UP), grip: 0 }, { name: "descend", at: () => pick(), grip: 0, slow: true },
@@ -96,10 +97,10 @@ export class Builder extends Autonomy {
     // Each arm works on its own side. It helps on the other side only when you have taken the arm that belongs there.
     const helpers = w.arms.filter((a) => a.index !== this.mine), mineIs = (p) => !helpers.some((a) => a !== arm && Math.hypot(p.x - a.base.x, p.z - a.base.z) < Math.hypot(p.x - arm.base.x, p.z - arm.base.z) - 0.02 && this.lanes[a.index].reachable(a, p, p.y - 0.0015));
     for (const half of [0, 1]) {
-      if (helpers.some((a) => (a.base.x > 0) === (half === 1)) && (arm.base.x > 0) !== (half === 1)) continue;
+      if (helpers.some((a) => (along(a.base) > 0) === (half === 1)) && (along(arm.base) > 0) !== (half === 1)) continue;
       const todo = SLOTS.filter((s) => s.half === half && !b.filled.has(s.index)).slice(0, 2); // at most one part ahead, so a waiting arm never holds the wrong one
       todo.forEach((s, k) => {
-        const spare = w.objects.filter((o) => o.type === s.type && o.locked === null), near = spare.filter((o) => (o.pos.x > 0) === (half === 1)); // leave the other side its own parts
+        const spare = w.objects.filter((o) => o.type === s.type && o.locked === null), near = spare.filter((o) => (along(o.pos) > 0) === (half === 1)); // leave the other side its own parts
         if (claimed.has(s.index) || !lane.reachable(arm, s, s.y - 0.004) || !lane.reachable(arm, s, s.y + UP)) return;
         for (const o of near.length ? near : spare) {
           if (o.heldBy !== null || taken.has(o.id) || !mineIs(o.pos)) continue;

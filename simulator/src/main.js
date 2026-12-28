@@ -40,7 +40,7 @@ const copilot = new Copilot(world, {
 app = new App({ world, copilot, sound });
 
 function frameView(layout) { // the whole bench, or a close-up of your arm
-  if (layout === "single") { const b = app.arm.base; orbit.target.set(b.x, 0.12, b.z); camera.position.set(b.x + 0.06, 0.24, b.z + 0.38); } else { orbit.target.set(0, 0.06, 0); camera.position.set(0.04, 0.36, 0.56); }
+  if (layout === "single") { const b = app.arm.base; orbit.target.set(b.x, 0.12, b.z); camera.position.set(b.x + 0.06, 0.24, b.z + 0.38); } else { orbit.target.set(0, 0.06, 0); camera.position.set(0.26, 0.4, 0.5); }
 }
 frameView("bench");
 app.onLayout = (l) => { if (!renderer.xr.isPresenting) frameView(l); else if (saved) saved = null; };

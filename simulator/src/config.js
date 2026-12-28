@@ -34,17 +34,23 @@ export const CLAW = Object.freeze({
 });
 
 export const BENCH = Object.freeze({
-  pedestal: 0.085,           // raises the arm base so 4+4 sections can point straight down
-  armOffset: 0.0679,         // arms sit 96 mm from the shared centre, 136 mm from their neighbours
+  pedestal: 0.088,           // raises the arm base so 4+4 sections can point straight down
+  reach: 0.102,              // one arm per side, this far from the shared centre: the most that still lets every arm place the top of a tower of 4
   radius: 0.24,              // working area
   half: 0.255, corner: 0.045, // square desk top, and the tray under it
 });
 export const ARM_BASES = [
-  [BENCH.armOffset, BENCH.armOffset],
-  [-BENCH.armOffset, BENCH.armOffset],
-  [-BENCH.armOffset, -BENCH.armOffset],
-  [BENCH.armOffset, -BENCH.armOffset],
+  [BENCH.reach, 0], // right
+  [0, BENCH.reach], // front
+  [-BENCH.reach, 0], // left
+  [0, -BENCH.reach], // back
 ].map(([x, z]) => Object.freeze({ x, y: BENCH.pedestal, z }));
+
+/** The gaps between arms lie on the table's diagonals. This turns a layout drawn along the edges onto them: [x, z] in, [x, z] out. */
+export const diagonal = (x, z) => [(x + z) * Math.SQRT1_2, (z - x) * Math.SQRT1_2];
+/** How far a point lies along the first diagonal, and across it. */
+export const along = (p) => (p.x - p.z) * Math.SQRT1_2, across = (p) => (p.x + p.z) * Math.SQRT1_2;
+export const DIAGONAL = 45; // heading of the first diagonal, degrees
 
 export const REST = Object.freeze([-15, 140]); // waiting pose: elbow over the arm's own base, so the centre stays clear
 export const BLOCK = 0.012;  // 12 mm cube: about 1.5 mm clearance per side in the open claw

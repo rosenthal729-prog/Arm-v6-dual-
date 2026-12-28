@@ -1,7 +1,7 @@
 // Bench simulation with no rendering code, so it runs in tests as well as in the headset.
 // Grasping is a contact-geometry test: the object has to be between the fingers, and the fingers
 // have to close onto it. It is not a full friction or rigid-body model.
-import { ARM, ARM_BASES, BENCH, BLOCK, CLAW, DEG, REST } from "./config.js";
+import { ARM, ARM_BASES, BENCH, BLOCK, CLAW, DEG, REST, diagonal } from "./config.js";
 import { forward, limit, solve } from "./kinematics.js";
 import { TUNE, closeRate, hang, initTension, motorTurn, openRate } from "./tension.js";
 import { clearRadius, contactGrip, fitsClaw, gripRadius } from "./claw.js";
@@ -20,7 +20,8 @@ export const COLORS = {
   "cube-red": 0xd2352c, "cube-blue": 0x2f6fe0, "cube-gold": 0xe0a62e, "cube-green": 0x2fa565,
   "cube-cyan": 0x39bfd0, "cube-orange": 0xe5762a, "peg-steel": 0xb4bcc6, "ball-dark": 0x59616d,
 };
-const makeObject = ([id, kind, x, z]) => {
+const makeObject = ([id, kind, u, v]) => {
+  const [x, z] = diagonal(u, v);
   const o = { id, kind, yaw: 0, vy: 0, heldBy: null };
   if (kind === "cube") Object.assign(o, { size: BLOCK, height: BLOCK });
   if (kind === "peg") Object.assign(o, { radius: 0.005, height: 0.016 });
