@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { ARM_BASES, BENCH } from "./config.js";
 import { SPOTS, TIERS } from "./motors.js";
 import { PARTS, TRAY, placements } from "./parts.js";
-import { Cords } from "./soft.js";
+import { WIRE, wiring } from "./wiring.js";
 
 const V = THREE.Vector3, q = 0.001;
 const slab = (half, r, h, hole = 0) => {
@@ -35,7 +35,6 @@ const DRAW = {
   hub: () => [box(107, 24, 48, 0, 0, 0, 0x23262b), ...Array.from({ length: 7 }, (_, i) => box(6, 1, 14, -42 + i * 14, 12.4, 6, STEEL)), ...Array.from({ length: 7 }, (_, i) => box(5, 1.4, 5, -42 + i * 14, 12.4, -12, 0x35b8c9))],
   camera: () => [box(25, 24, 2, 0, 0, -3, PCB), box(9, 9, 5, 0, 0, 1, BLACK), paint(new THREE.CylinderGeometry(0.003, 0.0035, 0.003, 16).rotateX(Math.PI / 2).translate(0, 0, 0.0045), 0x35508a)],
 };
-const cable = (from, to, sag = 0.012, n = 9) => { const a = new V(...from), b = new V(...to), m = a.clone().lerp(b, 0.5); m.y -= sag; return new THREE.CatmullRomCurve3([a, m, b]).getPoints(n - 1); };
 
 export class Bay {
   constructor(world) {
@@ -52,16 +51,19 @@ export class Bay {
     this.glow = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.45, depthTest: false }), 48); this.glow.frustumCulled = false; this.glow.renderOrder = 6; this.glow.count = 0; this.group.add(this.glow);
     this.m = m; this.r = new THREE.Quaternion(); this.e = e; this.p = new V(); this.s = new V();
   }
+  /** Wires in one mesh, coloured by job, and the channels that hold them. */
   wires() {
-    const paths = [], colors = [], find = (part, arm) => this.spots.find((p) => p.part === part && (arm === undefined || p.arm === arm)), add = (a, b, c, sag) => { paths.push(cable(a, b, sag)); colors.push(new THREE.Color(c)); }, at = (p, up = 0) => [p.x, p.y + up, p.z];
-    ARM_BASES.forEach((b, i) => {
-      const psu = find("psu", i), holder = find("holder", i), pca = find("pca", i), esp = find("esp32", i), hub = find("hub");
-      add(at(psu, 0.016), at(holder, 0.004), 0xc22f28, -0.012); add([psu.x, psu.y + 0.016, psu.z + 0.006], at(find("ina", i), 0.004), 0x15171a, -0.016); add(at(esp, 0.006), at(hub, 0.012), 0x4b8fe0, -0.006);
-      const motors = this.spots.filter((p) => p.part === "servo" && p.arm === i); motors.forEach((s, k) => add([pca.x, pca.y + 0.006, pca.z + (k - 4) * 0.002], [s.x, s.y - 0.011, s.z], 0xd98032, 0.006));
-      add([pca.x, pca.y + 0.006, pca.z], [b.x * 0.9, -0.012, b.z * 0.9], 0x8a5cc2, -0.02); // claw motor, shift servo and switches run up the arm
+    const { wires, channels } = wiring(), SIDES = 6, up = new V(0, 1, 0), t = new V(), last = new V(), u = new V(), w = new V(), turn = new THREE.Quaternion(), tubes = wires.map((k) => {
+      const n = k.points.length, P = new Float32Array(n * SIDES * 3), N = new Float32Array(n * SIDES * 3), C = new Float32Array(n * SIDES * 3), idx = [], c = new THREE.Color(WIRE[k.kind]), p = k.points.map((v) => new V(...v));
+      for (let i = 0; i < n; i++) {
+        t.subVectors(p[Math.min(n - 1, i + 1)], p[Math.max(0, i - 1)]).normalize(); if (i) u.applyQuaternion(turn.setFromUnitVectors(last, t)); else u.crossVectors(t, Math.abs(t.y) > 0.9 ? new V(1, 0, 0) : up).normalize(); last.copy(t); w.crossVectors(t, u); // carry the frame along, so corners do not pinch
+        for (let s = 0; s < SIDES; s++) { const a = (s / SIDES) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), at = (i * SIDES + s) * 3; ["x", "y", "z"].forEach((d, m) => { N[at + m] = u[d] * x + w[d] * y; P[at + m] = p[i][d] + N[at + m] * WIRE.radius; }); C.set([c.r, c.g, c.b], at); if (i < n - 1) { const b = i * SIDES + s, e = i * SIDES + ((s + 1) % SIDES); idx.push(b, b + SIDES, e, e, b + SIDES, e + SIDES); } }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setIndex(idx); return g;
     });
-    const j = find("jetson"), h = find("hub"), c = find("camera"); add([j.x - 0.043, j.y, 0.009], [h.x - 0.042, h.y + 0.012, 0.006], 0x4b8fe0, 0); add([0, -0.012, -0.246], [j.x, j.y, -0.03], 0xf1f4f7, 0.01); add(at(c), [0, 0.02, -0.25], 0xf1f4f7, 0);
-    const cords = new Cords(paths.map((p) => p.length), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 0.0009); cords.shape(paths); cords.tint(colors); return cords.mesh;
+    const rails = channels.flatMap((c) => { const along = c.long === "x", len = (along ? c.w : c.d) / q, wide = (along ? c.d : c.w) / q, y = TRAY.floor / q, at = (l, a, h, d, up2, hex) => (along ? box(l, h, a, c.x / q, y + up2, c.z / q + d, hex) : box(a, h, l, c.x / q + d, y + up2, c.z / q, hex));
+      return [at(len, wide, 1.4, 0, 0.7, 0x20252c), at(len, 0.8, 5, wide / 2, 2.5, 0x394350), at(len, 0.8, 5, -wide / 2, 2.5, 0x394350)]; });
+    const group = new THREE.Group(); group.add(new THREE.Mesh(mergeGeometries(tubes), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, side: THREE.DoubleSide })), new THREE.Mesh(mergeGeometries(rails), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }))); return group;
   }
   setOpen(on) { this.inside.visible = on; Object.assign(this.wall, { transparent: on, opacity: on ? 0.16 : 1, depthWrite: !on, needsUpdate: true }); }
   /** Make one kind of part glow, or none. */
