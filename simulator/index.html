@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arm v3 simulator</title>
+<meta name="claude:search" content="A 3D simulator of four tendon-driven robot arms with three-finger claws on a round bench. Drag a claw to move it, open and close the grip, and let a co-pilot stack small coloured blocks. Works on desktop and phone, and in a VR headset where WebXR is available.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 14h8M8 14V9l3-4M11 5l-1-3M11 5l3-1' stroke='%2335b8c9' stroke-width='2' fill='none' stroke-linecap='round'/></svg>">
+</head>
+<body>
+<main id="stage"><canvas id="view" aria-label="3D view of four robot arms on a bench"></canvas><p id="status" role="status"></p><p id="loading">Loading the arm…</p></main>
+<aside>
+  <h1>Arm v3 simulator</h1>
+  <div><div class="row"><button id="vr" class="primary" hidden>Enter VR</button><button id="ar" hidden>Passthrough</button></div><p id="no-xr" class="soft">Open this page in the Quest browser to enter VR.</p></div>
+  <section><h2>Your arm</h2><div class="row"><button data-arm="0">1</button><button data-arm="1">2</button><button data-arm="2">3</button><button data-arm="3">4</button></div>
+    <label style="margin-top:10px">Claw grip<input id="grip" type="range" min="0" max="100" value="0"></label><label>Claw rotation<input id="wrist" type="range" min="-180" max="180" value="0"></label>
+    <p class="soft">Drag the blue dot to move the claw. Space opens and closes it. Arrow keys and Page Up or Down move it in small steps.</p></section>
+  <section><h2>Co-pilot</h2><div class="row"><button id="stack3">Stack 3</button><button id="stack4">Stack 4</button></div><div class="row"><button id="reset">Reset blocks</button><button id="stop" class="danger">Stop all</button></div>
+    <p class="soft" style="margin-top:8px">Uses the three arms you are not controlling.</p><ul id="log" aria-live="polite"></ul></section>
+  <section><h2>Pose</h2><p id="pose"></p><dl id="tendons" aria-label="Tendon travel in millimetres"></dl><p class="soft">Tendon travel in mm. Positive is pulled in.</p></section>
+  <section><h2>View</h2><label class="check"><input id="tube" type="checkbox" checked>Arm tube</label><label>Finish<select id="finish"><option>Black and silver</option><option>Mark III</option></select></label><button id="save" style="margin-top:10px;width:100%">Download log</button></section>
+</aside>
+<script type="module" src="/src/main.js"></script>
+</body></html>
